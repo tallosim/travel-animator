@@ -1,0 +1,35 @@
+name: Build map data
+
+# Only runs by hand: downloads and builds the data, uploads it, and starts a deploy.
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: Config file that says what goes into the data
+        required: true
+        default: configs/default.json
+
+permissions:
+  contents: write # the release that holds the data
+  actions: write # start the deploy
+
+concurrency:
+  group: map-data
+  cancel-in-progress: false
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    env:
+      DATA_CONFIG: ${{ inputs.config }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run data
+      - run: npm run data:upload
+        env:
+          GH_TOKEN: ${{ github.token }}

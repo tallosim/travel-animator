@@ -12,7 +12,8 @@
     "data": "node scripts/data.mjs",
     "data:plan": "node scripts/data.mjs plan",
     "data:fetch": "node scripts/data.mjs fetch",
-    "data:build": "node scripts/data.mjs build"
+    "data:build": "node scripts/data.mjs build",
+    "data:upload": "node scripts/upload-data.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.3",
