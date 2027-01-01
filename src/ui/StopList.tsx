@@ -1,9 +1,9 @@
-import { ArrowDown, ArrowUp, Check, Crosshair, GripVertical, MoreHorizontal, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Crosshair, GripVertical, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { regionNames } from '../data/network';
 import { countryName, stopName } from '../data/places';
 import type { Leg } from '../engine/routes';
-import { moveTo, passes, range } from '../stops';
+import { moveTo, passes, range, type Side } from '../stops';
 import type { CustomPlace, Look, Place, Stop } from '../types';
 import { Flag, MODES } from './modes';
 import { PlaceSearch } from './PlaceSearch';
@@ -14,6 +14,9 @@ interface Props {
   /** Put this stop somewhere else, keeping its position and mode. */
   onReplace(stopId: string, place: Place): void;
   onCreate(draft: { name?: string; lat?: number; lon?: number }, stopId: string): void;
+  /** Add a place right above or below this stop; onInsertNew for one that has to be created first. */
+  onInsert(stopId: string, side: Side, place: Place): void;
+  onInsertNew(draft: { name?: string; lat?: number; lon?: number }, stopId: string, side: Side): void;
   /** Edit the exact coordinates of this stop. */
   onMove(stop: Stop): void;
   /** Chosen stops while selecting, else null. */
@@ -21,9 +24,10 @@ interface Props {
   onSelect(ids: ReadonlySet<string>): void;
 }
 
-export function StopList({ stops, legs, look, custom, onChange, onSeek, onReplace, onCreate, onMove, selected, onSelect }: Props) {
+export function StopList({ stops, legs, look, custom, onChange, onSeek, onReplace, onCreate, onInsert, onInsertNew, onMove, selected, onSelect }: Props) {
   const [openId, setOpenId] = useState<string | null>(null), [drag, setDrag] = useState<number | null>(null), [over, setOver] = useState<number | null>(null);
   const edit = (i: number, change: Partial<Stop>) => onChange(stops.map((s, j) => (j === i ? { ...s, ...change } : s)));
+  const [adding, setAdding] = useState<{ id: string; side: Side } | null>(null);
   const anchor = useRef<string | null>(null); // where a Shift-click range starts
   /** The stops that move when stop i is dragged: the whole selection if it is part of it. */
   const group = (i: number): ReadonlySet<string> => (selected?.has(stops[i].id) ? selected : new Set([stops[i].id]));
@@ -39,6 +43,16 @@ export function StopList({ stops, legs, look, custom, onChange, onSeek, onReplac
     onSelect(next);
   };
   const dist = (km: number) => `${Math.round(look.units === 'mi' ? km / 1.609344 : km).toLocaleString('en').replace(/,/g, ' ')} ${look.units}`;
+
+  /** Search field at the spot where the new stop will go. */
+  const addField = (s: Stop, side: Side) => adding?.id === s.id && adding.side === side && !selected && (
+    <div className={`insert ${side}`} ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+      <PlaceSearch below autoFocus custom={custom} placeholder={`Add a stop ${side === 'above' ? 'before' : 'after'} ${stopName(s)}`}
+        onPick={(p) => { setAdding(null); onInsert(s.id, side, p); }} onCreate={(d) => { setAdding(null); onInsertNew(d, s.id, side); }}
+        // Switching to another app, say to copy coordinates, also takes the focus away: stay open then.
+        onCancel={() => { if (document.hasFocus()) setAdding(null); }} />
+    </div>
+  );
 
   return (
     <ol className="stops">
@@ -60,6 +74,7 @@ export function StopList({ stops, legs, look, custom, onChange, onSeek, onReplac
                 </span>
               </div>
             )}
+            {addField(s, 'above')}
             <div className={`stop${open ? ' open' : ''}${via ? ' via' : ''}${chosen ? ' chosen' : ''}${moving ? ' moving' : ''}`} draggable={!open} onDragStart={(e) => { setDrag(i); e.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => { setDrag(null); setOver(null); }}>
               {selected
                 ? <button className="tick" role="checkbox" aria-checked={chosen} aria-label={`Select ${stopName(s)}`} onClick={(e) => toggle(s.id, e)}>{chosen && <Check size={13} strokeWidth={3.5} />}</button>
@@ -74,6 +89,10 @@ export function StopList({ stops, legs, look, custom, onChange, onSeek, onReplac
             </div>
             {open && (
               <div className="options">
+                <div className="row">
+                  <button className="soft" onClick={() => { setOpenId(null); setAdding({ id: s.id, side: 'above' }); }}><Plus size={14} />Add above</button>
+                  <button className="soft" onClick={() => { setOpenId(null); setAdding({ id: s.id, side: 'below' }); }}><Plus size={14} />Add below</button>
+                </div>
                 <div className="field">Change the place<PlaceSearch below custom={custom} placeholder="Search for a different place" onPick={(p) => onReplace(s.id, p)} onCreate={(d) => onCreate(d, s.id)} /></div>
                 <button className="soft" onClick={() => onMove(s)}><Crosshair size={14} />Change the coordinates<small>{s.place.lat.toFixed(3)}, {s.place.lon.toFixed(3)}</small></button>
                 <label className="field">Name in the video<input value={s.label ?? ''} placeholder={stopName({ ...s, label: undefined })} maxLength={80} onChange={(e) => edit(i, { label: e.target.value || undefined })} /></label>
@@ -84,6 +103,7 @@ export function StopList({ stops, legs, look, custom, onChange, onSeek, onReplac
                 </div>
               </div>
             )}
+            {addField(s, 'below')}
           </li>
         );
       })}

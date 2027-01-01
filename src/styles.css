@@ -64,6 +64,9 @@ nav button[aria-selected=true] { color: var(--text); border-color: var(--accent)
 .stop .icon:not(:disabled):hover { background: #2d333d; }
 .drop-before::before, .drop-after::after { content: ""; position: absolute; inset-inline: 0; height: 2px; background: var(--accent); border-radius: 2px; z-index: 1; }
 .drop-before::before { top: -1px; } .drop-after::after { bottom: -1px; }
+.insert { padding: 2px 0 8px; }
+.insert.below { padding: 8px 0 2px; }
+.options .row .soft { flex: 1; padding-inline: 8px; }
 .stop.chosen { background: #22364f; outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
 .stop.moving { opacity: .55; }
 .tick { width: 19px; height: 19px; flex: none; display: grid; place-items: center; margin: 0 2px 0 4px; border: 1.5px solid #6b7584; border-radius: 6px; color: #fff; }

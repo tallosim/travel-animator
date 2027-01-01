@@ -1,10 +1,9 @@
 import { ArrowDown, ArrowUp, ClipboardPaste, Copy, Download, FilePlus2, Film, FolderDown, ListChecks, Pencil, Scissors, Trash2, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { countryAt, loadPlaces, stopName } from '../data/places';
-import { km } from '../engine/geo';
 import { CREDIT, TripRenderer, type Scene } from '../engine/renderer';
 import { download, fileName, fromFile, merge, newTrip, toFile, uid, useLibrary } from '../store';
-import { copiedStops, copyStops, nudge, paste } from '../stops';
+import { copiedStops, copyStops, insert, nudge, paste, type Side } from '../stops';
 import type { Place, Stop } from '../types';
 import { ExportDialog } from './ExportDialog';
 import { LookPanel } from './LookPanel';
@@ -20,7 +19,7 @@ export function App() {
   const [scene, setScene] = useState<Scene | null>(null), [routing, setRouting] = useState(false);
   const [tab, setTab] = useState<'route' | 'look' | 'places'>('route');
   const [notice, setNotice] = useState<{ text: string; bad?: boolean; undo?: () => void } | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null), [target, setTarget] = useState<{ stop: string; purpose: Purpose } | null>(null), // the stop the form is about, if any
+  const [draft, setDraft] = useState<Draft | null>(null), [target, setTarget] = useState<{ stop: string; purpose: Purpose; side?: Side } | null>(null), // the stop the form is about, if any
     [picking, setPicking] = useState(false);
   const [exportOpen, setExportOpen] = useState(false), [exporting, setExporting] = useState(false);
   const stage = useRef<StageHandle>(null), file = useRef<HTMLInputElement>(null), end = useRef<HTMLDivElement>(null);
@@ -58,15 +57,7 @@ export function App() {
     say(`Moved ${stopName(old)} to ${lat.toFixed(4)}, ${lon.toFixed(4)}.`, { undo: () => update((t) => ({ stops: t.stops.map((s) => (s.id === id ? { ...s, place: old.place } : s)) })) });
   };
   const addStop = (place: Place) => {
-    update((t) => {
-      const last = t.stops[t.stops.length - 1];
-      const far = last ? km([last.place.lon, last.place.lat], [place.lon, place.lat]) : 0;
-      // A first guess: fly between airports and over long distances, else carry on over land as before.
-      const flying = far > 1200 || (last?.place.kind === 'airport' && place.kind === 'airport');
-      const overland = t.stops.length > 1 && ['train', 'bus', 'car'].includes(last.mode);
-      const mode: Stop['mode'] = flying ? 'plane' : overland ? last.mode : 'car';
-      return { stops: [...t.stops, { id: uid(), mode, place: keep(place) }] };
-    });
+    update((t) => ({ stops: insert(t.stops, keep(place), t.stops.length) }));
     setTimeout(() => end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60);
   };
   const closeDraft = () => { setDraft(null); setTarget(null); setPicking(false); };
@@ -87,6 +78,12 @@ export function App() {
     const { id } = trip, before = stops;
     update(() => ({ stops: next }));
     say(text, { undo: () => { lib.setTrips((all) => all.map((t) => (t.id === id ? { ...t, stops: before } : t))); } });
+  };
+  const insertStop = (id: string, side: Side, place: Place) => {
+    const at = stops.findIndex((s) => s.id === id);
+    if (at < 0) return;
+    const next = insert(stops, keep(place), side === 'above' ? at : at + 1);
+    change(next, `Added ${stopName(next[side === 'above' ? at : at + 1])} ${side === 'above' ? 'before' : 'after'} ${stopName(stops[at])}.`);
   };
   const copyChosen = () => { if (!chosen.length) return; copyStops(chosen); setCopied(chosen); say(`Copied ${many(chosen.length)}. Paste them here or in another trip.`); };
   const removeChosen = (cut: boolean) => {
@@ -158,7 +155,7 @@ export function App() {
         </div>
         {draft ? (
           <div className="scroll"><PlaceDialog draft={draft} purpose={target?.purpose ?? 'new'} picking={picking} onDraft={setDraft} onPickMap={() => setPicking(!picking)} onClose={closeDraft}
-            onSave={(p, add) => { if (target?.purpose === 'move') { moveStop(target.stop, p); closeDraft(); return; } lib.setPlaces((all) => (all.some((x) => x.id === p.id) ? all.map((x) => (x.id === p.id ? p : x)) : [...all, p])); if (add && target) { replaceStop(target.stop, p); setTab('route'); closeDraft(); return; } if (add) { addStop(p); setTab('route'); } closeDraft(); say(add ? `Added ${p.name} to the trip.` : `Saved ${p.name}. Find it by name in the search.`); }} /></div>
+            onSave={(p, add) => { if (target?.purpose === 'move') { moveStop(target.stop, p); closeDraft(); return; } lib.setPlaces((all) => (all.some((x) => x.id === p.id) ? all.map((x) => (x.id === p.id ? p : x)) : [...all, p])); if (add && target?.side) { insertStop(target.stop, target.side, p); closeDraft(); return; } if (add && target) { replaceStop(target.stop, p); setTab('route'); closeDraft(); return; } if (add) { addStop(p); setTab('route'); } closeDraft(); say(add ? `Added ${p.name} to the trip.` : `Saved ${p.name}. Find it by name in the search.`); }} /></div>
         ) : (
           <>
             <nav role="tablist">{([['route', 'Route'], ['look', 'Look'], ['places', 'My places']] as const).map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}</button>)}</nav>
@@ -175,6 +172,7 @@ export function App() {
                     </div>
                   )}
                   <StopList stops={stops} selected={selected} onSelect={setSelected} legs={scene?.legs ?? null} look={look} custom={places} onReplace={replaceStop} onCreate={(d, id) => { setTarget({ stop: id, purpose: 'replace' }); setDraft(draftOf(d)); }}
+                    onInsert={insertStop} onInsertNew={(d, id, side) => { setTarget({ stop: id, purpose: 'new', side }); setDraft(draftOf(d)); }}
                     onMove={(s) => { setTarget({ stop: s.id, purpose: 'move' }); setDraft({ ...draftOf({ lat: s.place.lat, lon: s.place.lon, cc: s.place.cc }), name: stopName(s), auto: true }); setPicking(true); }} onChange={(s) => update(() => ({ stops: s }))}
                     onSeek={(i) => { const tl = scene?.timeline; if (tl && tl.arrive[i] !== undefined) stage.current?.seek(tl.arrive[i] + 0.3); }} />
                   <div ref={end} className="tail" />

@@ -6,7 +6,7 @@ import { buildLegs } from '../src/engine/routes';
 import { buildTimeline } from '../src/engine/timeline';
 import { DEFAULT_LOOK, fromFile, merge, newTrip, toFile, uid } from '../src/store';
 import { seaRoute } from '../src/data/sea';
-import { moveTo, nudge, passes, paste, range } from '../src/stops';
+import { insert, moveTo, nudge, passes, paste, range } from '../src/stops';
 import type { Mode, Stop } from '../src/types';
 
 beforeAll(async () => {
@@ -183,6 +183,17 @@ describe('several stops at once', () => {
     expect(new Set(one.stops.map((s) => s.id)).size).toBe(6);
     expect(one.stops.filter((s) => one.ids.has(s.id)).map((s) => s.place.name)).toEqual(['a', 'b']);
     expect(text(a)).toBe('abcd');
+  });
+  it('inserts a stop and guesses how you get there', () => {
+    const at = (name: string, lat: number, lon: number, kind: 'city' | 'airport' = 'city') => ({ name, cc: '', lat, lon, kind });
+    const trip: Stop[] = [{ id: '1', mode: 'car', place: at('Aarhus', 56.2, 10.2) }, { id: '2', mode: 'train', place: at('Copenhagen', 55.7, 12.6) }, { id: '3', mode: 'plane', place: at('Santiago', -33.5, -70.6) }];
+    const show = (s: Stop[]) => s.map((x) => `${x.place.name} ${x.mode}`).join(', ');
+    expect(show(insert(trip, at('Odense', 55.4, 10.4), 1))).toBe('Aarhus car, Odense train, Copenhagen train, Santiago plane');
+    expect(show(insert(trip, at('Lisbon', 38.7, -9.1), 2))).toBe('Aarhus car, Copenhagen train, Lisbon plane, Santiago plane');
+    expect(show(insert(trip, at('Malmö', 55.6, 13), 2))).toBe('Aarhus car, Copenhagen train, Malmö car, Santiago plane');
+    expect(show(insert(trip, at('Aalborg', 57, 9.9), 0))).toBe('Aalborg car, Aarhus train, Copenhagen train, Santiago plane');
+    expect(show(insert(trip, at('Valparaíso', -33, -71.6), 3))).toBe('Aarhus car, Copenhagen train, Santiago plane, Valparaíso car');
+    expect(show(insert([], at('Aarhus', 56.2, 10.2), 0))).toBe('Aarhus car');
   });
   it('selects a range in either direction', () => {
     expect(range(list('abcdef'), 'e', 'b').join('')).toBe('bcde');

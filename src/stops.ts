@@ -1,5 +1,6 @@
+import { km } from './engine/geo';
 import { readStops, uid } from './store';
-import type { Stop } from './types';
+import type { Mode, Place, Stop } from './types';
 
 /** Working on several stops of a route at once. None of these change the list they are given. */
 
@@ -20,6 +21,23 @@ export function paste(stops: Stop[], copied: Stop[], after: ReadonlySet<string>)
   const fresh = copied.map((s) => ({ ...s, id: uid(), place: { ...s.place } }));
   const last = stops.findLastIndex((s) => after.has(s.id)), at = last < 0 ? stops.length : last + 1;
   return { stops: [...stops.slice(0, at), ...fresh, ...stops.slice(at)], ids: new Set(fresh.map((s) => s.id)) };
+}
+export type Side = 'above' | 'below';
+/** A first guess at the way of travelling: fly between airports and over long distances, else keep to `usual`. */
+function guessMode(from: Place, to: Place, usual: Mode | undefined): Mode {
+  if ((from.kind === 'airport' && to.kind === 'airport') || km([from.lon, from.lat], [to.lon, to.lat]) > 1200) return 'plane';
+  return usual === 'train' || usual === 'bus' || usual === 'car' ? usual : 'car';
+}
+/** Adds a place as a new stop at position `at` (0 = start, length = end). */
+export function insert(stops: Stop[], place: Place, at: number): Stop[] {
+  const before = stops[at - 1], after = stops[at];
+  // Between two stops, go on as that leg was travelled; at the end, as the last one was.
+  const usual = after ? after.mode : stops.length > 1 ? before.mode : undefined;
+  const added: Stop = { id: uid(), place, mode: before ? guessMode(before.place, place, usual) : 'car' };
+  const rest = stops.slice(at);
+  // The old first stop had no leg of its own until now.
+  if (at === 0 && after) rest[0] = { ...after, mode: guessMode(place, after.place, stops[1]?.mode) };
+  return [...stops.slice(0, at), added, ...rest];
 }
 /** Everything between two stops, both included. */
 export function range(stops: Stop[], a: string, b: string): string[] {
