@@ -16,6 +16,27 @@ This gives you a simple world map: 2 km per pixel, towns above 10,000 people, an
 
 `npm run build` writes the finished app to `dist/` (about 40 MB, or 550 MB with the larger data set). Put that folder on any static host, or try it with `npm run preview`. It needs a web server: opening `index.html` straight from the disk does not work, because browsers block pages from reading files that way.
 
+## Put it on GitHub Pages
+
+The website has two parts that are updated separately: the frontend, built from the code, and the map data, kept as one file in the GitHub release `map-data`.
+
+| When | What happens |
+|---|---|
+| A push to `main` changes the frontend | [`deploy.yml`](.github/workflows/deploy.yml) builds the frontend and publishes it with the data uploaded last. It never builds data |
+| You run `npm run data:upload` | Uploads the data in your `public/` folder, then starts that deploy |
+| You run **Build map data** in the Actions tab | [`data.yml`](.github/workflows/data.yml) downloads and builds the data of the config file you enter, uploads it, then starts that deploy |
+
+To set it up once:
+
+1. In the repository's **Settings → Pages**, set **Source** to **GitHub Actions**.
+2. Push to `main`. This first deploy fails, because there is no data yet.
+3. Upload the data in one of the two ways above. `npm run data:upload` needs the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
+4. For the address `traveler.talli.hu`, enter it under **Settings → Pages → Custom domain**, then add a DNS record at the provider of `talli.hu`: type `CNAME`, name `traveler`, value `tallosim.github.io`. Turn on **Enforce HTTPS** once GitHub has made the certificate. The repository needs no `CNAME` file, because the site is published by a workflow.
+
+For a [watermark](#watermark) on the website, add a repository variable `VITE_WATERMARK` under **Settings → Secrets and variables → Actions → Variables**. It is used from the next deploy on.
+
+The upload takes the data set chosen in `.env` and replaces the one before. When a code change needs new data, upload the data as well: a push alone keeps the old. GitHub Pages allows 1 GB per site, and the upload stops if the data is too big for that.
+
 ## Make a video
 
 1. Add stops by city name, national park, airport code (`CPH`) or coordinates (`47.5, 19.04`). Drag to reorder, or insert a stop above or below another from its `…` menu. **Select** ticks several stops to move, copy, cut, paste or delete them together, also into another trip.
@@ -141,5 +162,5 @@ If you share videos, keep the credit: OpenStreetMap, Copernicus/ESA and GeoNames
 - `src/engine`: globe, routes, camera timeline, vehicles, frame renderer, export. A frame depends only on its time, so preview and export match.
 - `src/data`: place search (cities load at the start, villages in small files by their first letters while typing), road and rail routing, sea routing.
 - `src/ui`, `src/store.ts`: the editor and saving.
-- `scripts`: the data pipeline. `data.mjs` is the entry point and `config.mjs` reads the config; the others are its steps.
+- `scripts`: the data pipeline. `data.mjs` is the entry point and `config.mjs` reads the config; `upload-data.mjs` uploads the result for the website; the others are its steps.
 - `npm test` checks routes against known distances, place search, camera smoothness and trip files. Tests of real routes and villages need the data of `configs/europe-south-america.json` and are skipped without it.

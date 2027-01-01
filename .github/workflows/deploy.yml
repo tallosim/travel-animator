@@ -1,0 +1,66 @@
+name: Deploy
+
+# Builds the frontend and publishes it together with the map data that was uploaded last.
+# The data itself is never built here, see data.yml and scripts/upload-data.mjs.
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/**
+      - index.html
+      - package.json
+      - package-lock.json
+      - tsconfig.json
+      - vite.config.ts
+      - .github/workflows/deploy.yml
+  workflow_dispatch: # also started by scripts/upload-data.mjs when there is new data
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Get the map data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          name=$(gh release view map-data --json assets --jq '[.assets[] | select(.state == "uploaded" and (.name | endswith(".tar.gz")))] | sort_by(.createdAt) | last | .name // empty' || true)
+          if [ -z "$name" ]; then
+            echo "::error::There is no map data yet. Run the \"Build map data\" workflow, or \"npm run data:upload\" on a computer that has the data."
+            exit 1
+          fi
+          echo "Using $name"
+          mkdir -p public
+          gh release download map-data --pattern "$name" --output - | tar -xz -C public
+      - run: npm run build
+        env:
+          VITE_WATERMARK: ${{ vars.VITE_WATERMARK }} # a repository variable; no watermark without it
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
