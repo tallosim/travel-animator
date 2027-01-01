@@ -8,7 +8,7 @@ const ASPECTS: Aspect[] = ['16:9', '1:1', '4:5', '9:16'];
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 export const DEFAULT_LOOK: Look = {
   aspect: '1:1', speed: 1, hold: 0.7, units: 'km', color: '#2f86ff', countryColor: '#2f86ff', vehicleSize: 1,
-  water: 'blue', opening: true, title: '', subtitle: '', openingTime: 2.8, highlight: true, countryNames: true, counter: true, summary: true,
+  water: 'blue', opening: true, title: '', subtitle: '', openingTime: 2.8, highlight: true, countryNames: true, counter: true, summary: true, watermark: true,
 };
 export const NEW_TRIP = 'New trip';
 /** The look with the texts that really appear: no title card for a trip that has no name yet. */
@@ -58,7 +58,7 @@ export function readTrip(x: unknown): Trip | null {
       units: l.units === 'mi' ? 'mi' : 'km', color: hex(l.color, d.color),
       // Trips from before the two could differ keep the look they had.
       countryColor: hex(l.countryColor, hex(l.color, d.countryColor)), vehicleSize: num(l.vehicleSize, 0.4, 2.5, d.vehicleSize),
-      water: l.water === 'satellite' ? 'satellite' : 'blue', opening: bool(l.opening, d.opening), title: str(l.title, 80), subtitle: str(l.subtitle), openingTime: num(l.openingTime, 1, 10, d.openingTime), highlight: bool(l.highlight, d.highlight), countryNames: bool(l.countryNames, d.countryNames), counter: bool(l.counter, d.counter), summary: bool(l.summary, d.summary),
+      water: l.water === 'satellite' ? 'satellite' : 'blue', opening: bool(l.opening, d.opening), title: str(l.title, 80), subtitle: str(l.subtitle), openingTime: num(l.openingTime, 1, 10, d.openingTime), highlight: bool(l.highlight, d.highlight), countryNames: bool(l.countryNames, d.countryNames), counter: bool(l.counter, d.counter), summary: bool(l.summary, d.summary), watermark: bool(l.watermark, d.watermark),
     },
   };
 }

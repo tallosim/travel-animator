@@ -28,6 +28,16 @@ Trips and your own places are saved in this browser's local storage. **Download*
 
 Use Chrome or Edge for exporting. Other browsers work if they can encode the chosen video type, and the app says so if they can't.
 
+## Watermark
+
+A build can put a short text, such as the address of your site, in the top right corner of every video. Set it in `.env` or in the environment, which wins over `.env`:
+
+```bash
+echo "VITE_WATERMARK=example.com" >> .env
+```
+
+It is on by default, in the preview and in exports, and can be turned off for each trip with **Watermark** under **Look**. The text is fixed when the app is built, so run `npm run build` again after changing it. Without `VITE_WATERMARK` there is no watermark and no such setting.
+
 ## What to expect from the routes
 
 - **Car, bus, train**: main roads and railways in the [configured regions](#the-config-file). The default has none; `configs/europe-south-america.json` has roads in Europe, Chile and Argentina, and railways in Europe. Its Europe ends at 46° east and includes Turkey and Cyprus. Elsewhere the leg is a direct line, marked "direct" in the list.

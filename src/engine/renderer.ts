@@ -13,6 +13,9 @@ const FONT = '"Inter Variable", system-ui, sans-serif';
 const BACKGROUND = '#191b1f';
 export const CREDIT = 'Imagery: NASA, ESA WorldCover / modified Copernicus Sentinel data 2021  ·  © OpenStreetMap contributors, Overture Maps  ·  GeoNames';
 
+/** Text in the corner of every video, usually the address of the site. Set when building; empty means none. */
+export const WATERMARK = (import.meta.env.VITE_WATERMARK ?? '').trim();
+
 /** Picture size for a shape, given the length of its shorter side. */
 export function frameSize(aspect: Aspect, short: number): [number, number] {
   const [w, h] = aspect.split(':').map(Number), k = short / Math.min(w, h);
@@ -102,7 +105,7 @@ export class TripRenderer {
     const shapes = new Map<string, Shape>();
     await Promise.all([
       ...(look.highlight ? [...new Set(timeline.stays.map((s) => s.cc))] : []).map(async (cc) => { shapes.set(cc, await loadShape(cc)); }),
-      ...[500, 600, 720].map((w) => document.fonts.load(`${w} 20px ${FONT}`, `${names}${look.title}${look.subtitle}` || 'a').catch(() => [])),
+      ...[500, 600, 720].map((w) => document.fonts.load(`${w} 20px ${FONT}`, `${names}${look.title}${look.subtitle}${WATERMARK}` || 'a').catch(() => [])),
       ...lands.map((cc) => this.loadFlag(cc)),
     ]);
     if (version !== this.version) return null;
@@ -450,7 +453,23 @@ export class TripRenderer {
 
     if (this.look.summary && closing > 0) this.summary(legs, tl, t, W, H, s);
     if (tl.title && t < tl.title + 0.6) this.title(tl, t, W, H, s);
+    if (WATERMARK && this.look.watermark) this.watermark(W, s);
     c.globalAlpha = 1;
+  }
+
+  /** Top right, because the totals, the country names and the map credit are at the bottom. */
+  private watermark(W: number, s: number) {
+    const c = this.ctx, margin = 32 * s, max = W * 0.5;
+    let size = 26 * s;
+    this.font(size);
+    const w = c.measureText(WATERMARK).width;
+    if (w > max) this.font((size *= max / w));
+    c.textAlign = 'right';
+    c.globalAlpha = 0.75;
+    c.fillStyle = '#fff'; c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 8 * s;
+    c.fillText(WATERMARK, W - margin, margin + size / 2);
+    c.shadowBlur = 0;
+    c.textAlign = 'left';
   }
 
   private flag(img: HTMLImageElement, x: number, y: number, w: number, s: number) {
