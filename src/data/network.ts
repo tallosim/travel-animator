@@ -12,7 +12,10 @@ export const RAIL_COSTS: Costs = [Infinity, Infinity, Infinity, 1, Infinity];
 export const FERRY_COSTS: Costs = [Infinity, Infinity, Infinity, Infinity, 1];
 const BOARDING_KM = 12; // makes a short ferry hop lose against a nearby bridge
 
-interface Access { edge: number; point: LonLat; seg: number; off: number; toA: number; toB: number }
+/** A point where a place can join the network: `off` is the distance across country, `cost` what it counts as. */
+interface Access { edge: number; point: LonLat; seg: number; off: number; cost: number; toA: number; toB: number }
+/** Kilometres of open water on the straight line between two points. */
+export type WaterBetween = (a: LonLat, b: LonLat) => number;
 
 export class Network {
   readonly nodes: number;
@@ -64,19 +67,24 @@ export class Network {
   }
 
   /** The closest points on usable lines, nearest first, at most one per edge. */
-  private access([lon, lat]: LonLat, costs: Costs, maxKm: number, count: number): Access[] {
+  private access(from: LonLat, costs: Costs, maxKm: number, count: number, water?: WaterBetween): Access[] {
+    const [lon, lat] = from;
+    // Cars board a ferry at one of its ends, not out at sea.
+    const driving = costs[FERRY] > 1 && costs[FERRY] < Infinity;
     const found: Access[] = [];
     const kx = KM_PER_DEG * Math.cos((lat * Math.PI) / 180) / Q, ky = KM_PER_DEG / Q;
     const px = lon * Q, py = lat * Q;
     for (let e = 0; e < this.edges; e++) {
       if (costs[this.cls[e]] === Infinity) continue;
+      const pier = driving && this.cls[e] === FERRY;
       let best = maxKm * maxKm, seg = -1, t = 0;
       for (let i = this.start[e]; i < this.start[e + 1] - 2; i += 2) {
         const ax = (this.pts[i] - px) * kx, ay = (this.pts[i + 1] - py) * ky;
         const bx = (this.pts[i + 2] - px) * kx, by = (this.pts[i + 3] - py) * ky;
         if (Math.min(Math.abs(ax), Math.abs(bx)) > maxKm && ax * bx > 0) continue;
         const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
-        const s = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l)) : 0;
+        let s = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l)) : 0;
+        if (pier) { if (i === this.start[e] && s < 0.5) s = 0; else if (i === this.start[e + 1] - 4) s = 1; else continue; }
         const d = (ax + s * dx) ** 2 + (ay + s * dy) ** 2;
         if (d < best) { best = d; seg = i; t = s; }
       }
@@ -85,16 +93,19 @@ export class Network {
       const point: LonLat = [(p[seg] + t * (p[seg + 2] - p[seg])) / Q, (p[seg + 1] + t * (p[seg + 3] - p[seg + 1])) / Q];
       let toA = km([p[seg] / Q, p[seg + 1] / Q], point);
       for (let i = this.start[e]; i < seg; i += 2) toA += km([p[i] / Q, p[i + 1] / Q], [p[i + 2] / Q, p[i + 3] / Q]);
-      found.push({ edge: e, point, seg, off: Math.sqrt(best), toA, toB: Math.max(0, this.len[e] - toA) });
+      found.push({ edge: e, point, seg, off: Math.sqrt(best), cost: 0, toA, toB: Math.max(0, this.len[e] - toA) });
     }
-    return found.sort((a, b) => a.off - b.off).slice(0, count);
+    const near = found.sort((a, b) => a.off - b.off).slice(0, count);
+    // A few kilometres stand for streets and lanes that are not in the data. The longer the hop, the
+    // less likely it is that a road really goes there, and over water it is all but impossible.
+    for (const a of near) a.cost = a.off * (2.5 + 0.3 * a.off) + (water && a.off > 0.5 ? water(from, a.point) * 40 : 0);
+    return near;
   }
 
   /** Cheapest route between two places, or null when the network does not connect them. */
-  route(a: LonLat, b: LonLat, costs: Costs, maxAccessKm: number): LonLat[] | null {
-    const starts = this.access(a, costs, maxAccessKm, 24), ends = this.access(b, costs, maxAccessKm, 24);
+  route(a: LonLat, b: LonLat, costs: Costs, maxAccessKm: number, water?: WaterBetween): LonLat[] | null {
+    const starts = this.access(a, costs, maxAccessKm, 60, water), ends = this.access(b, costs, maxAccessKm, 60, water);
     if (!starts.length || !ends.length) return null;
-    const OFF = 4; // reaching the network across country is slow
     const cost = new Float64Array(this.nodes).fill(Infinity);
     const via = new Int32Array(this.nodes).fill(-1); // edge used, or -2 - index of start access
     const heap = new Heap();
@@ -108,17 +119,17 @@ export class Network {
     for (const g of ends) {
       const w = costs[this.cls[g.edge]];
       for (const [n, d] of [[this.from[g.edge], g.toA], [this.to[g.edge], g.toB]] as const)
-        finish.set(n, [...(finish.get(n) ?? []), [d * w + g.off * OFF, g]]);
+        finish.set(n, [...(finish.get(n) ?? []), [d * w + g.cost, g]]);
       for (const s of starts) if (s.edge === g.edge) {
-        const c = s.off * OFF + g.off * OFF + Math.abs(s.toA - g.toA) * w;
+        const c = s.cost + g.cost + Math.abs(s.toA - g.toA) * w;
         if (c < best) { best = c; direct = [s, g]; }
       }
     }
     const boarding = (e: number) => (this.cls[e] === FERRY && costs[FERRY] > 1 ? BOARDING_KM : 0);
     starts.forEach((s, i) => {
       const w = costs[this.cls[s.edge]];
-      relax(this.from[s.edge], s.off * OFF + s.toA * w, -2 - i);
-      relax(this.to[s.edge], s.off * OFF + s.toB * w, -2 - i);
+      relax(this.from[s.edge], s.cost + s.toA * w, -2 - i);
+      relax(this.to[s.edge], s.cost + s.toB * w, -2 - i);
     });
     while (heap.size) {
       const [f, n] = heap.pop();

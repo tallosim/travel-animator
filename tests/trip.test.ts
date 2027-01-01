@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { countries, countryAt, loadPlaces, loadSmall, parseCoords, search, stopName } from '../src/data/places';
-import { angle, km, slerp, toVec, type LonLat } from '../src/engine/geo';
-import { buildLegs } from '../src/engine/routes';
+import { angle, km, slerp, toLonLat, toVec, type LonLat } from '../src/engine/geo';
+import { buildLegs, type Leg } from '../src/engine/routes';
 import { buildTimeline } from '../src/engine/timeline';
 import { DEFAULT_LOOK, fromFile, merge, newTrip, toFile, uid } from '../src/store';
 import { seaRoute } from '../src/data/sea';
@@ -202,5 +202,32 @@ describe('several stops at once', () => {
   it('ignores a pass-through mark on the first and last stop', () => {
     const a = list('abc').map((s) => ({ ...s, via: true }));
     expect(a.map((_, i) => passes(a, i))).toEqual([false, true, false]);
+  });
+});
+
+describe('driving to places off the main roads', () => {
+  const at = (name: string, lon: number, lat: number, mode: Mode = 'car'): Stop => ({ id: uid(), mode, place: { name, cc: '', lat, lon, kind: 'city' } });
+/** Longest stretch without land underneath, in km. */
+  const swim = (l: Leg) => { const p = l.ground.map((v) => toLonLat(v)); let run = 0, max = 0; for (let i = 1; i < p.length; i++) { run = countryAt(...p[i]) ? 0 : run + km(p[i - 1], p[i]); max = Math.max(max, run); } return max; };
+  it('takes the ferry to an island without main roads', async () => {
+    const [leg] = await buildLegs([at('Athens', 23.7162, 37.9795), at('Santorini', 25.43, 36.42)]);
+    expect(leg.source).toBe('map');
+    expect(leg.km).toBeGreaterThan(230);
+    expect(leg.km).toBeLessThan(380);
+  });
+  // The last number is the longest stretch that may look like water: bridges, and roads right at the
+  // shore, which the simplified outline used here cuts off.
+  it.each<[string, Stop, Stop, number, number, number]>([
+    ['Aarhus - Mols Bjerge', at('Aarhus', 10.2108, 56.1567), at('Mols Bjerge', 10.5125, 56.2075), 42, 50, 2],
+    ['Aarhus - Ebeltoft', at('Aarhus', 10.2108, 56.1567), at('Ebeltoft', 10.682, 56.1944), 48, 58, 5],
+    ['Naples - Sorrento', at('Naples', 14.2681, 40.8518), at('Sorrento', 14.3756, 40.6263), 42, 55, 4],
+    ['Bergen - Voss', at('Bergen', 5.328, 60.393), at('Voss', 6.4156, 60.6285), 90, 120, 9],
+    ['Split - Omiš', at('Split', 16.4402, 43.5089), at('Omiš', 16.6886, 43.4447), 22, 32, 9],
+  ])('%s stays on land', async (_n, a, b, lo, hi, water) => {
+    const [leg] = await buildLegs([a, b]);
+    expect(leg.source).toBe('map');
+    expect(leg.km).toBeGreaterThan(lo);
+    expect(leg.km).toBeLessThan(hi);
+    expect(swim(leg)).toBeLessThan(water);
   });
 });

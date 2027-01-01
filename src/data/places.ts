@@ -1,3 +1,4 @@
+import { km, type LonLat } from '../engine/geo';
 import type { CustomPlace, Place, Stop } from '../types';
 import { fold } from './fold';
 import { setRegions, type Region } from './network';
@@ -58,6 +59,7 @@ export async function loadPlaces(): Promise<void> {
     get('coverage.json').then((r) => r.json() as Promise<{ regions: Region[] }>),
     get('countries.json').then((r) => r.json() as Promise<Record<string, Country>>),
   ]);
+  squares = null;
   for (const [cc, c] of Object.entries(lands)) {
     countries.set(cc, { name: c.name, polys: c.polys.map((rings) => rings.map((d) => decode(d, 1000))) });
   }
@@ -161,8 +163,27 @@ export function inRing(x: number, y: number, r: number[]): boolean {
     if (r[i + 1] > y !== r[j + 1] > y && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside;
   return inside;
 }
+/** Areas by one-degree square, so that looking up a point only considers what is around it. */
+let squares: Map<number, { cc: string; rings: number[][] }[]> | null = null;
+const square = (x: number, y: number) => (Math.floor(x) + 180) * 200 + Math.floor(y) + 90;
+function indexAreas() {
+  const index: NonNullable<typeof squares> = new Map();
+  for (const [cc, { polys }] of countries) for (const rings of polys) {
+    const r = rings[0], area = { cc, rings };
+    let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+    for (let i = 0; i < r.length; i += 2) { w = Math.min(w, r[i]); e = Math.max(e, r[i]); s = Math.min(s, r[i + 1]); n = Math.max(n, r[i + 1]); }
+    for (let x = Math.floor(w); x <= e; x++) for (let y = Math.floor(s); y <= n; y++) { const k = square(x, y), l = index.get(k); if (l) l.push(area); else index.set(k, [area]); }
+  }
+  return index;
+}
 export function countryAt(lon: number, lat: number): string {
-  for (const [cc, c] of countries)
-    if (c.polys.some((rings) => inRing(lon, lat, rings[0]) && !rings.slice(1).some((h) => inRing(lon, lat, h)))) return cc;
-  return '';
+  squares ??= indexAreas();
+  return squares.get(square(lon, lat))?.find(({ rings }) => inRing(lon, lat, rings[0]) && !rings.slice(1).some((h) => inRing(lon, lat, h)))?.cc ?? '';
+}
+/** Kilometres of open sea on the straight line between two points, sampled about every 400 m. */
+export function waterBetween(a: LonLat, b: LonLat): number {
+  const d = km(a, b), n = Math.max(4, Math.min(60, Math.ceil(d / 0.4)));
+  let wet = 0;
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; if (!countryAt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) wet++; }
+  return (d * wet) / n;
 }

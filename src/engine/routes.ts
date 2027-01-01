@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { FERRY_COSTS, RAIL_COSTS, ROAD_COSTS, loadNetwork } from '../data/network';
-import { countries } from '../data/places';
+import { countries, waterBetween } from '../data/places';
 import { seaRoute } from '../data/sea';
 import type { Mode, Place, Stop } from '../types';
 import { EARTH_KM, RAD, angle, clamp, km, slerp, toVec, type LonLat } from './geo';
@@ -78,7 +78,7 @@ async function track(a: Place, b: Place, mode: Mode, repeat: number): Promise<{ 
       const sea = seaRoute(from, to, [...countries.values()].map((c) => c.polys));
       if (sea) return mapped(sea);
     } else {
-      const line = net?.route(from, to, mode === 'train' ? RAIL_COSTS : ROAD_COSTS, mode === 'train' ? 50 : 80);
+      const line = net?.route(from, to, mode === 'train' ? RAIL_COSTS : ROAD_COSTS, mode === 'train' ? 50 : 80, waterBetween);
       if (line && lengthOf(line) < 6 * km(from, to) + 40) return mapped(line);
     }
   }
