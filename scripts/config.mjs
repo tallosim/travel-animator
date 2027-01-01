@@ -11,7 +11,7 @@ if (!process.env.DATA_CONFIG && existsSync(`${ROOT}.env`)) process.loadEnvFile(`
 export const CONFIG_FILE = resolve(ROOT, process.env.DATA_CONFIG || 'data.config.json');
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-const ROADS = ['motorway', 'trunk', 'primary'];
+const ROADS = ['motorway', 'trunk', 'primary', 'secondary'];
 const problems = [];
 const need = (ok, text) => { if (!ok) problems.push(text); return ok; };
 const oneOf = (v, list, where) => need(list.includes(v), `${where} must be one of ${list.join(', ')}, not ${JSON.stringify(v)}`);

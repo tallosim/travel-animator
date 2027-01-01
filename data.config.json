@@ -24,7 +24,7 @@
 
   "imagery": { "month": "july", "sentinel": true, "detailLevel": 7 },
 
-  "network": { "roads": ["motorway", "trunk", "primary"], "rail": true, "ferries": true },
+  "network": { "roads": ["motorway", "trunk", "primary", "secondary"], "rail": true, "ferries": true },
 
   "places": {
     "worldMinPopulation": 5000,

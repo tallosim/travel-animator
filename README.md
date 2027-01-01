@@ -28,7 +28,7 @@ Use Chrome or Edge for exporting. Other browsers work if they can encode the cho
 
 ## What to expect from the routes
 
-- **Car, bus, train**: main roads (motorway, trunk, primary) and railways in Europe, Chile and Argentina. Europe ends at 46° east and includes Turkey and Cyprus. Elsewhere the leg is a direct line, marked "direct" in the list.
+- **Car, bus, train**: main roads (motorway, trunk, primary, secondary) and railways in Europe, Chile and Argentina. Europe ends at 46° east and includes Turkey and Cyprus. Elsewhere the leg is a direct line, marked "direct" in the list.
 - **Ferry**: a real ferry line if there is one, otherwise the shortest way over water.
 - **Plane**: great circle. Flying the same pair again fans the lines out.
 - **Hike**: a winding line for illustration. There is no trail data.
@@ -67,7 +67,7 @@ Add `-- --only parks,places` to run single steps (`node scripts/data.mjs --help`
 | `imagery.month` | NASA image of that month of 2004: `july` is green, `january` has snow in the north |
 | `imagery.sentinel` | `false` leaves out Sentinel-2: a much smaller download, but only 500 m per pixel |
 | `imagery.detailLevel` | `7` = 125 m per pixel, `6` = 250 m, `5` = 500 m. Each step down makes the app much smaller |
-| `network` | Road types (`motorway`, `trunk`, `primary`), `rail` and `ferries` |
+| `network` | Road types (`motorway`, `trunk`, `primary`, `secondary`), `rail` and `ferries`. Without `secondary` the download and the routing data are much smaller, but many smaller towns are only reached by a straight line |
 | `places.worldMinPopulation` | `500`, `1000`, `5000` or `15000` |
 | `places.everySettlement` | Countries where even the smallest village can be found |
 | `places.limits` | Box to cut a country to, like Russia at the Urals |

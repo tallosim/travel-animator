@@ -1,18 +1,22 @@
 /**
  * osm-tiles/ of the cache -> data/<region>-{road,rail}.bin : compact routing graphs.
  *
- * Zoom-8 tiles keep the lines but not the topology (no ramps, lines cut at tile edges), so it
+ * The tiles keep the lines but not the topology (no ramps, lines cut at tile edges), so it
  * is rebuilt here: crossings become junctions, loose ends are snapped to the line they meet,
  * and points within ~100 m are merged, which also fuses the two carriageways of a motorway.
  */
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import { CACHE, OUTPUT, config } from './config.mjs';
 
-const IN = `${CACHE}osm-tiles/`, OUT = `${OUTPUT}data/`;
+const IN = `${CACHE}osm-tiles/`, FINE = `${CACHE}osm-tiles-9/`, OUT = `${OUTPUT}data/`;
 const EXT = 4096, WORLD = 256 * EXT; // one unit is ~25 m at 50 degrees north
 const MERGE = 5, SNAP = 12, SIMPLIFY = 3;
-const FERRY = 4;
+const FERRY = 4, SECONDARY = 5;
+/** The faster of two classes; class numbers are in no particular order. */
+const RANK = [0, 1, 2, 3, 9, 4], better = (a, b) => (RANK[a] <= RANK[b] ? a : b);
 mkdirSync(OUT, { recursive: true });
 
 const lonOf = (x) => (x / WORLD) * 360 - 180;
@@ -64,7 +68,7 @@ class Graph {
   edge(a, b, cls) {
     if (a === b) return;
     const k = Math.min(a, b) * 67108864 + Math.max(a, b), had = this.edges.get(k);
-    if (had === undefined || cls < had) this.edges.set(k, cls);
+    this.edges.set(k, had === undefined ? cls : better(had, cls));
   }
   adjacency() {
     const adj = Array.from({ length: this.xs.length }, () => []);
@@ -195,7 +199,7 @@ function contract(g) {
       const k = `${Math.min(e.a, e.b)}_${Math.max(e.a, e.b)}`, had = best.get(k);
       if (!had) { best.set(k, e); continue; }
       const [lo, hi] = had.km <= e.km ? [had, e] : [e, had];
-      if (hi.km < lo.km * 1.4 + 1) best.set(k, { ...lo, cls: Math.min(lo.cls, hi.cls) });
+      if (hi.km < lo.km * 1.4 + 1) best.set(k, { ...lo, cls: better(lo.cls, hi.cls) });
       else { kept.push(hi); best.set(k, lo); }
     }
     edges = [...best.values(), ...kept];
@@ -230,19 +234,38 @@ function encode(g, edges) {
   return { buf: Uint8Array.from(bytes), nodes: ids.size };
 }
 
-const { roads, rail, ferries } = config.network, ROAD_CLASS = ['motorway', 'trunk', 'primary'];
+const { roads, rail, ferries } = config.network, ROAD_CLASS = { 0: 'motorway', 1: 'trunk', 2: 'primary', [SECONDARY]: 'secondary' };
 const wanted = (c, ferryOnly) => (c === FERRY ? ferries : !ferryOnly && (c === 3 ? rail : roads.includes(ROAD_CLASS[c])));
 const kinds = [...(roads.length || ferries ? ['road'] : []), ...(rail ? ['rail'] : [])];
-for (const f of existsSync(OUT) ? readdirSync(OUT) : []) if (/-(road|rail)\.bin$/.test(f)) rmSync(OUT + f);
-// The app reads from this file which regions have mapped routes.
-writeFileSync(`${OUT}coverage.json`, JSON.stringify({ regions: config.regions.map(({ id, name, box }) => ({ id, name, box, road: kinds.includes('road'), rail: kinds.includes('rail') })) }));
-for (const { id: region } of config.regions) for (const kind of kinds) {
+if (process.argv[2]) graph(...process.argv[2].split(':'));
+else {
+  const jobs = config.regions.flatMap(({ id }) => kinds.map((k) => [id, k])), keep = new Set(jobs.map(([id, k]) => `${id}-${k}.bin`));
+  for (const f of readdirSync(OUT)) if (/-(road|rail)\.bin$/.test(f) && !keep.has(f)) rmSync(OUT + f);
+  // The app reads from this file which regions have mapped routes.
+  writeFileSync(`${OUT}coverage.json`, JSON.stringify({ regions: config.regions.map(({ id, name, box }) => ({ id, name, box, road: kinds.includes('road'), rail: kinds.includes('rail') })) }));
+  await Promise.all(jobs.map((j) => new Promise((ok, no) => spawn(process.execPath, [fileURLToPath(import.meta.url), j.join(':')], { stdio: 'inherit' }).on('exit', (c) => (c ? no(new Error(`${j.join('-')} failed`)) : ok())))));
+}
+
+function read(file) { return JSON.parse(gunzipSync(readFileSync(file))); }
+/** Secondary roads of a zoom-8 tile, from the four zoom-9 tiles that make it up. */
+function secondary(region, x, y) {
+  const out = [];
+  for (const dx of [0, 1]) for (const dy of [0, 1]) {
+    const file = `${FINE}${region}_${x * 2 + dx}_${y * 2 + dy}.json.gz`;
+    if (!existsSync(file)) continue;
+    for (const l of read(file)) if (l[0] === SECONDARY) out.push(l.map((v, i) => (i === 0 ? v : (v + (i % 2 ? dx : dy) * EXT) / 2)));
+  }
+  return out;
+}
+
+function graph(region, kind) {
   const t0 = Date.now(), g = new Graph(), { want } = JSON.parse(readFileSync(`${IN}${region}.index.json`, 'utf8'));
   for (const t of Object.keys(want).sort((a, b) => (`${region}_${a}.` < `${region}_${b}.` ? -1 : 1))) {
     const file = `${IN}${region}_${t}.json.gz`;
     if (!existsSync(file)) continue;
     const [x, y] = t.split('_').map(Number);
-    const lines = JSON.parse(gunzipSync(readFileSync(file))).filter((l) => (kind === 'rail') === (l[0] === 3) && wanted(l[0], want[t] === 1));
+    const lines = read(file).filter((l) => (kind === 'rail') === (l[0] === 3) && wanted(l[0], want[t] === 1));
+    if (kind === 'road' && roads.includes('secondary')) lines.push(...secondary(region, x, y));
     if (lines.length) addTile(g, lines, x * EXT, y * EXT);
   }
   const bridged = bridge(g);
@@ -250,5 +273,5 @@ for (const { id: region } of config.regions) for (const kind of kinds) {
   const { buf, nodes } = encode(g, edges);
   writeFileSync(`${OUT}${region}-${kind}.bin`, buf);
   const sum = (c) => Math.round(edges.filter((e) => e.cls === c).reduce((s, e) => s + e.km, 0));
-  console.log(`${region}-${kind}: raw ${g.xs.length} pts, ${bridged} gaps joined -> ${nodes} junctions, ${edges.length} edges, ${(buf.length / 1e6).toFixed(1)} MB (${(gzipSync(buf).length / 1e6).toFixed(1)} gz), km by class ${[0, 1, 2, 3, 4].map(sum)}, largest parts ${top}, ${Date.now() - t0} ms`);
+  console.log(`${region}-${kind}: raw ${g.xs.length} pts, ${bridged} gaps joined -> ${nodes} junctions, ${edges.length} edges, ${(buf.length / 1e6).toFixed(1)} MB (${(gzipSync(buf).length / 1e6).toFixed(1)} gz), km by class ${[0, 1, 2, 3, 4, 5].map(sum)}, largest parts ${top}, ${Date.now() - t0} ms`);
 }

@@ -1,15 +1,16 @@
 import { Heap, km, type LonLat } from '../engine/geo';
 
 /** Line classes, as written by scripts/build-network.mjs. */
-export const MOTORWAY = 0, TRUNK = 1, PRIMARY = 2, RAIL = 3, FERRY = 4;
+export const MOTORWAY = 0, TRUNK = 1, PRIMARY = 2, RAIL = 3, FERRY = 4, SECONDARY = 5;
 const Q = 1e4;
 const KM_PER_DEG = 111.195;
 
 /** Cost of a kilometre on each class; Infinity = not usable. */
-export type Costs = readonly [number, number, number, number, number];
-export const ROAD_COSTS: Costs = [1, 1.2, 1.45, Infinity, 3];
-export const RAIL_COSTS: Costs = [Infinity, Infinity, Infinity, 1, Infinity];
-export const FERRY_COSTS: Costs = [Infinity, Infinity, Infinity, Infinity, 1];
+export type Costs = readonly [motorway: number, trunk: number, primary: number, rail: number, ferry: number, secondary: number];
+export const ROAD_COSTS: Costs = [1, 1.2, 1.45, Infinity, 3, 1.8];
+export const RAIL_COSTS: Costs = [Infinity, Infinity, Infinity, 1, Infinity, Infinity];
+export const FERRY_COSTS: Costs = [Infinity, Infinity, Infinity, Infinity, 1, Infinity];
+const PIER_KM = 10;
 const BOARDING_KM = 12; // makes a short ferry hop lose against a nearby bridge
 
 /** A point where a place can join the network: `off` is the distance across country, `cost` what it counts as. */
@@ -69,7 +70,8 @@ export class Network {
   /** The closest points on usable lines, nearest first, at most one per edge. */
   private access(from: LonLat, costs: Costs, maxKm: number, count: number, water?: WaterBetween): Access[] {
     const [lon, lat] = from;
-    // Cars board a ferry at one of its ends, not out at sea.
+    // Cars board a ferry at one of its ends, not out at sea, and only if that is close to the stop:
+    // a pier far from any road belongs to a sightseeing boat.
     const driving = costs[FERRY] > 1 && costs[FERRY] < Infinity;
     const found: Access[] = [];
     const kx = KM_PER_DEG * Math.cos((lat * Math.PI) / 180) / Q, ky = KM_PER_DEG / Q;
@@ -77,7 +79,8 @@ export class Network {
     for (let e = 0; e < this.edges; e++) {
       if (costs[this.cls[e]] === Infinity) continue;
       const pier = driving && this.cls[e] === FERRY;
-      let best = maxKm * maxKm, seg = -1, t = 0;
+      const reach = pier ? Math.min(maxKm, PIER_KM) : maxKm;
+      let best = reach * reach, seg = -1, t = 0;
       for (let i = this.start[e]; i < this.start[e + 1] - 2; i += 2) {
         const ax = (this.pts[i] - px) * kx, ay = (this.pts[i + 1] - py) * ky;
         const bx = (this.pts[i + 2] - px) * kx, by = (this.pts[i + 3] - py) * ky;

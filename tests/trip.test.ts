@@ -220,6 +220,7 @@ describe('driving to places off the main roads', () => {
   // shore, which the simplified outline used here cuts off.
   it.each<[string, Stop, Stop, number, number, number]>([
     ['Aarhus - Mols Bjerge', at('Aarhus', 10.2108, 56.1567), at('Mols Bjerge', 10.5125, 56.2075), 42, 50, 2],
+    ['El Calafate - El Chaltén', at('El Calafate', -72.2768, -50.3375), at('El Chaltén', -72.8863, -49.3315), 200, 230, 1],
     ['Aarhus - Ebeltoft', at('Aarhus', 10.2108, 56.1567), at('Ebeltoft', 10.682, 56.1944), 48, 58, 5],
     ['Naples - Sorrento', at('Naples', 14.2681, 40.8518), at('Sorrento', 14.3756, 40.6263), 42, 55, 4],
     ['Bergen - Voss', at('Bergen', 5.328, 60.393), at('Voss', 6.4156, 60.6285), 90, 120, 9],
