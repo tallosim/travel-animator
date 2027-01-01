@@ -15,6 +15,7 @@
  *
  * Usage: node build-textures.mjs            everything, a few source images at a time
  *        node build-textures.mjs C1         one source image, left in earth-new/ of the cache
+ *        node build-textures.mjs C1 5/34_8  only these tiles of it, separated by commas
  */
 import sharp from 'sharp';
 import { spawn } from 'node:child_process';
@@ -40,52 +41,15 @@ const step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))
  * dark the blue is. Silt and mud lie above that curve.
  */
 function clear(r, g, b) {
+  if (b >= g * 0.9 && r < 24 && b < 74) return 1; // the shaded side of an underwater slope
   if (b < 1) return 0;
   let i = 1;
   while (CURVE[i][0] < b) i++;
   const [b0, q0] = CURVE[i - 1], [b1, q1] = CURVE[i], expected = q0 + ((q1 - q0) * (b - b0)) / (b1 - b0);
   return step(0.55, 0.7, (b - r) / b) * (1 - step(0.035, 0.085, g / b - expected));
 }
-/**
- * Removes dark specks of sediment from shallow sea: a morphological closing (local maximum, then
- * local minimum) followed by a slight blur, over water pixels only. Deeper water, where such a
- * filter would leave visible blocks in the sea floor, is left as it is.
- */
-function calmWater(rgba, water, radius) {
-  const src = new Float32Array(PX * PX), tmp = new Float32Array(PX * PX);
-  const sweep = (from, to, stride, r, max) => {
-    for (let line = 0; line < PX; line++) for (let k = 0; k < PX; k++) {
-      const q = stride === 1 ? line * PX + k : k * PX + line;
-      if (!water[q]) continue;
-      let v = from[q];
-      for (let o = Math.max(-r, -k); o <= Math.min(r, PX - 1 - k); o++) {
-        const j = q + o * stride;
-        if (water[j] && (max ? from[j] > v : from[j] < v)) v = from[j];
-      }
-      to[q] = v;
-    }
-  };
-  const blur = (from, to, stride) => {
-    for (let line = 0; line < PX; line++) for (let k = 0; k < PX; k++) {
-      const q = stride === 1 ? line * PX + k : k * PX + line;
-      if (!water[q]) continue;
-      let v = 0, n = 0;
-      for (let o = Math.max(-2, -k); o <= Math.min(2, PX - 1 - k); o++) { const j = q + o * stride; if (water[j]) { v += from[j]; n++; } }
-      to[q] = v / n;
-    }
-  };
-  const done = [];
-  for (let c = 0; c < 3; c++) {
-    for (let i = 0; i < src.length; i++) src[i] = rgba[i * 4 + c];
-    sweep(src, tmp, 1, radius, true); sweep(tmp, src, PX, radius, true);
-    sweep(src, tmp, 1, radius, false); sweep(tmp, src, PX, radius, false);
-    blur(src, tmp, 1); blur(tmp, src, PX);
-    done.push(src.slice());
-  }
-  for (let i = 0; i < src.length; i++) if (water[i]) { const w = step(100, 122, done[2][i]); if (w > 0) for (let c = 0; c < 3; c++) rgba[i * 4 + c] += (done[c][i] + 0.5 - rgba[i * 4 + c]) * w; }
-}
 /** Separates land and water colours at the shore; returns RGBA with the shore distance in alpha. */
-function paint(px, { share, dist, photo }, calm) {
+function paint(px, { share, dist, photo }) {
   // Photo and map disagree by a pixel or so. Land pixels that caught some water get their colour
   // from clean land next to them, working outwards from the inside.
   let holes = [];
@@ -110,36 +74,54 @@ function paint(px, { share, dist, photo }, calm) {
     for (const [i, r, g, b] of fixed) { px[i * 3] = r; px[i * 3 + 1] = g; px[i * 3 + 2] = b; bad[i] = 0; }
     holes = rest;
   }
-  // Mean colour of clear water in the surroundings, near ones first: odd pixels take it over.
-  const Q = 10, K = PX / Q, grid = new Float32Array(K * K * 4);
-  for (let i = 0; i < share.length; i++) if (share[i] > 0.5 && !photo[i] && dist[i] > 1 && clear(px[i * 3], px[i * 3 + 1], px[i * 3 + 2]) > 0.9) { const o = (Math.floor(i / PX / Q) * K + Math.floor((i % PX) / Q)) * 4; for (let c = 0; c < 3; c++) grid[o + c] += px[i * 3 + c]; grid[o + 3]++; }
-  const fill = new Float32Array(K * K * 3).fill(-1);
-  for (const r of [1, 4, 12]) {
-    // Running sums make the larger neighbourhoods cheap.
-    const sum = new Float64Array((K + 1) * (K + 1) * 4), at = (x, y) => (Math.max(0, Math.min(K, y)) * (K + 1) + Math.max(0, Math.min(K, x))) * 4;
-    for (let y = 0; y < K; y++) for (let x = 0; x < K; x++) for (let c = 0; c < 4; c++) sum[at(x + 1, y + 1) + c] = grid[(y * K + x) * 4 + c] + sum[at(x, y + 1) + c] + sum[at(x + 1, y) + c] - sum[at(x, y) + c];
-    for (let y = 0; y < K; y++) for (let x = 0; x < K; x++) {
-      const o = (y * K + x) * 3, box = (c) => sum[at(x + r + 1, y + r + 1) + c] - sum[at(x - r, y + r + 1) + c] - sum[at(x + r + 1, y - r) + c] + sum[at(x - r, y - r) + c];
-      if (fill[o] < 0 && box(3) > 40) for (let c = 0; c < 3; c++) fill[o + c] = box(c) / box(3);
-    }
+  // On a grid of 10-pixel cells: the colour of clear water around, and how much silt there is. Silt
+  // also darkens water that looks clear pixel by pixel, so a silty area is calmed as a whole.
+  const Q = 10, K = PX / Q, grid = new Float32Array(K * K * 6);
+  for (let i = 0; i < share.length; i++) {
+    if (share[i] <= 0.5 || photo[i] || dist[i] < 3) continue; // pixels at the shore are mixed with land
+    const o = (Math.floor(i / PX / Q) * K + Math.floor((i % PX) / Q)) * 6, r = px[i * 3], g = px[i * 3 + 1], b = px[i * 3 + 2], ok = clear(r, g, b);
+    grid[o + 5]++;
+    if (ok < 0.9 && Math.min(r, g, b) < 120) grid[o + 4]++;
+    if (ok > 0.9) { grid[o] += r; grid[o + 1] += g; grid[o + 2] += b; grid[o + 3]++; }
   }
-  const around = (i, c) => { const v = fill[(Math.floor(i / PX / Q) * K + Math.floor((i % PX) / Q)) * 3 + c]; return v < 0 ? SHALLOW[c] : v; };
-  const out = Buffer.allocUnsafe(PX * PX * 4), water = new Uint8Array(PX * PX);
-  let specks = 0;
+  /** Sums over a square of cells around each one; running sums make large ones cheap. */
+  const box = (from, n, rad) => {
+    const sum = new Float64Array((K + 1) * (K + 1) * n), out = new Float32Array(K * K * n), at = (x, y) => (Math.max(0, Math.min(K, y)) * (K + 1) + Math.max(0, Math.min(K, x))) * n;
+    for (let y = 0; y < K; y++) for (let x = 0; x < K; x++) for (let c = 0; c < n; c++) sum[at(x + 1, y + 1) + c] = from[(y * K + x) * n + c] + sum[at(x, y + 1) + c] + sum[at(x + 1, y) + c] - sum[at(x, y) + c];
+    for (let y = 0; y < K; y++) for (let x = 0; x < K; x++) for (let c = 0; c < n; c++) out[(y * K + x) * n + c] = sum[at(x + rad + 1, y + rad + 1) + c] - sum[at(x - rad, y + rad + 1) + c] - sum[at(x + rad + 1, y - rad) + c] + sum[at(x - rad, y - rad) + c];
+    return out;
+  };
+  const cells = new Float32Array(K * K * 4); // colour and silt, 0..1
+  const silt = box(box(grid, 6, 4), 6, 4);
+  for (const rad of [2, 5, 14]) {
+    const near = box(box(grid, 6, rad), 6, 1);
+    for (let i = 0; i < K * K; i++) if (!cells[i * 4 + 3] && near[i * 6 + 3] > 400) { for (let c = 0; c < 3; c++) cells[i * 4 + c] = near[i * 6 + c] / near[i * 6 + 3]; cells[i * 4 + 3] = 1; }
+  }
+  for (let i = 0; i < K * K; i++) {
+    if (!cells[i * 4 + 3]) for (let c = 0; c < 3; c++) cells[i * 4 + c] = SHALLOW[c];
+    cells[i * 4 + 3] = silt[i * 6 + 5] ? step(0.02, 0.14, silt[i * 6 + 4] / silt[i * 6 + 5]) : 0;
+  }
+  const around = (i, c) => { // smoothly between cells
+    const x = Math.max(0, Math.min(K - 1.001, (i % PX) / Q - 0.45)), y = Math.max(0, Math.min(K - 1.001, Math.floor(i / PX) / Q - 0.45)), a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b, o = (b * K + a) * 4 + c;
+    return (cells[o] * (1 - u) + cells[o + 4] * u) * (1 - v) + (cells[o + K * 4] * (1 - u) + cells[o + K * 4 + 4] * u) * v;
+  };
+  const out = Buffer.allocUnsafe(PX * PX * 4);
   for (let i = 0; i < share.length; i++) {
     const r = px[i * 3], g = px[i * 3 + 1], b = px[i * 3 + 2];
     // Lakes and rivers keep the photo; the globe colours them itself where it wants them blue.
-    const m = share[i] > 0.5 && !photo[i] ? (1 - clear(r, g, b)) * (1 - step(120, 175, Math.min(r, g, b))) : 0; // ice stays
-    water[i] = share[i] > 0.5 && !photo[i] && Math.min(r, g, b) < 110 ? 1 : 0;
-    if (m > 0.05) specks++;
-    // Silt near a coast lies in shallow water; farther out, trust the water around.
-    const coast = m > 0 ? step(7.5, 3, dist[i]) : 0;
-    out[i * 4] = r + ((m > 0 ? around(i, 0) : 0) * (1 - coast) + SHALLOW[0] * coast - r) * m;
-    out[i * 4 + 1] = g + ((m > 0 ? around(i, 1) : 0) * (1 - coast) + SHALLOW[1] * coast - g) * m;
-    out[i * 4 + 2] = b + ((m > 0 ? around(i, 2) : 0) * (1 - coast) + SHALLOW[2] * coast - b) * m;
+    let m = 0, coast = 0;
+    if (share[i] > 0.5 && !photo[i]) {
+      const murky = around(i, 3), ice = step(120, 175, Math.min(r, g, b)); // ice stays
+      // Silt lies in shallow water: near a coast, or where there is a lot of it.
+      coast = Math.max(step(7.5, 3, dist[i]), murky);
+      m = Math.max(1 - clear(r, g, b), murky) * (1 - ice);
+    }
+    for (let c = 0; c < 3; c++) {
+      const v = px[i * 3 + c];
+      out[i * 4 + c] = m > 0 ? v + (around(i, c) * (1 - coast) + SHALLOW[c] * coast - v) * m : v;
+    }
     out[i * 4 + 3] = Math.round(128 + (dist[i] / REACH) * 126); // 2..254, never fully transparent
   }
-  if (calm && specks) calmWater(out, water, calm);
   return out;
 }
 
@@ -164,7 +146,7 @@ async function build(arg) {
     const raw = { width: size, height: size, channels: 3 };
     const px = size === PX ? region : await sharp(region, { raw, limitInputPixels: false }).resize(PX, PX, { kernel: 'lanczos3' }).raw().toBuffer();
     const deg = 180 / 2 ** level;
-    const rgba = paint(px, shoreline(-180 + col * deg, 90 - row * deg, deg, 2), [0, 0, 0, 3, 5, 9][level]);
+    const rgba = paint(px, shoreline(-180 + col * deg, 90 - row * deg, deg, 2));
     mkdirSync(`${OUT}${level}`, { recursive: true });
     await sharp(rgba, { raw: { width: PX, height: PX, channels: 4 } }).webp({ quality: QUALITY[level], effort: 3, smartSubsample: true }).toFile(`${OUT}${level}/${col}_${row}.webp`);
     made++;
@@ -183,7 +165,8 @@ async function build(arg) {
       }
     }
   }
-  const mine = jobs.filter((_, i) => !shards || i % shards === +shard);
+  const pick = process.argv[3]?.split(',');
+  const mine = jobs.filter(([L, c, r], i) => (pick ? pick.includes(`${L}/${c}_${r}`) : !shards || i % shards === +shard));
   await Promise.all(Array.from({ length: 2 }, async () => { for (let j; (j = mine.shift()); ) await cut(...j); }));
   console.log(`${arg}: ${made} tiles, ${Math.round((Date.now() - t0) / 1000)} s`);
 }
