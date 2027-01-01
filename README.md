@@ -43,7 +43,7 @@ The upload takes the data set chosen in `.env` and replaces the one before. When
 2. Choose how you got to each stop. In the `…` menu a stop can be renamed, changed to a different place, moved to exact coordinates, or turned into a pass-through point that only bends the route.
 3. Missing a place? Choose "Add your own place" in the search, or open **My places**. Type the coordinates or pick the spot on the map.
 4. Set the opening title, subtitle and how long they stay, the shape, the colours of the route and the countries, speed and overlays under **Look**. Without a title of its own, the video opens with the trip's name. Water comes in two versions: bright blue, or satellite, where rivers and lakes are shown exactly as photographed and the sea has NASA's original colours.
-5. **Export** to MP4, MOV, WebM or GIF; square, 9:16, 4:5 or 16:9; 720p to 4K; 30 or 60 fps.
+5. **Export** to MP4, MOV, WebM or GIF; square, 9:16, 4:5 or 16:9; 720p to 4K; 30 or 60 fps. For Instagram stories and the like, **Split into parts** saves the video as several equally long files of up to 15, 30 or 60 seconds, numbered in order (not for GIF).
 
 Trips and your own places are saved in this browser's local storage. **Download** saves the open trip as a file, **Upload** opens one (or drop it on the window), and **Back up all** saves everything. Uploading never overwrites a trip you already have.
 

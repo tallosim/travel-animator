@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { countries, countryAt, loadPlaces, loadSmall, parseCoords, search, stopName } from '../src/data/places';
 import { angle, km, slerp, toLonLat, toVec, type LonLat } from '../src/engine/geo';
 import { REGIONS, file } from './data';
+import { cuts } from '../src/engine/export';
 import { buildLegs, type Leg } from '../src/engine/routes';
 import { sameMoment } from '../src/engine/moment';
 import { buildTimeline, spread } from '../src/engine/timeline';
@@ -387,5 +388,23 @@ describe('countries on the way', () => {
     expect(spread([1, 5, 5.2, 9], 1, 0, 10).map((x) => +x.toFixed(6))).toEqual([1, 4.6, 5.6, 9]);
     expect(spread([9.8, 9.9, 9.95], 1, 0, 10).map((x) => +x.toFixed(6))).toEqual([8, 9, 10]);
     expect(spread([], 1, 0, 10)).toEqual([]);
+  });
+});
+
+describe('splitting the video', () => {
+  const lengths = (duration: number, split: number, fps = 30) => { const at = cuts(duration, { type: 'mp4', fps, split }); return at.slice(1).map((f, i) => f - at[i]); };
+  it('keeps it whole when off, short enough, or a GIF', () => {
+    expect(cuts(83.2, { type: 'mp4', fps: 30, split: 0 })).toEqual([0, 2496]);
+    expect(cuts(60, { type: 'mp4', fps: 30, split: 60 })).toEqual([0, 1800]);
+    expect(cuts(83.2, { type: 'gif', fps: 30, split: 15 })).toEqual([0, 1248]);
+  });
+  it.each([[60.01, 60], [61, 60], [83.21, 15], [301.7, 15], [95.55, 30]])('cuts %d seconds into even parts of up to %d', (duration, split) => {
+    for (const fps of [30, 60]) {
+      const parts = lengths(duration, split, fps);
+      expect(parts.length).toBe(Math.ceil(duration / split));
+      expect(Math.max(...parts)).toBeLessThanOrEqual(split * fps);
+      expect(Math.max(...parts) - Math.min(...parts)).toBeLessThanOrEqual(1);
+      expect(parts.reduce((a, b) => a + b)).toBe(Math.ceil(duration * fps));
+    }
   });
 });
