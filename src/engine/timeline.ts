@@ -13,6 +13,8 @@ export interface Stay { cc: string; t0: number; t1: number; fresh: boolean; stop
 
 export interface Timeline {
   duration: number;
+  /** How long the title stays before the camera sets off; 0 without one. */
+  title: number;
   /** When the camera starts pulling back, and when it arrives. */
   outro: [number, number];
   legs: LegTime[];
@@ -43,7 +45,8 @@ export function buildTimeline(stops: Stop[], legs: Leg[], look: Look): Timeline 
   const k = 1 / look.speed;
 
   // ---- when
-  const INTRO = stops.length ? 1.9 * k : 0;
+  const title = stops.length && look.opening && (look.title || look.subtitle) ? look.openingTime : 0; // the same at any speed
+  const INTRO = title + (stops.length ? 1.9 * k : 0);
   const arrive = [INTRO], leave: number[] = [];
   const times: LegTime[] = [];
   let t = INTRO;
@@ -89,6 +92,11 @@ export function buildTimeline(stops: Stop[], legs: Leg[], look: Look): Timeline 
     const make = (target: Vector3, dist: number): Camera => ({ target, dist, pitch: pitchFor(dist) });
     if (!stops.length) return { target: toVec(15, 30), dist: final.dist, pitch: 0 };
     if (at < arrive[0]) {
+      if (title) {
+        // The whole globe turns slowly behind the title, easing out to face the first stop.
+        const q = clamp(at / title, 0, 1), p = smooth(title, arrive[0], at), [lon, lat] = toLonLat(points[0]);
+        return make(toVec(lon - Math.min(100, 9.3 * title) * (1 - q) ** 2, lat * (0.55 + 0.45 * smooth(0, 1, q))), Math.exp(lerp(Math.log(final.dist * 0.86), Math.log(stopDist[0]), p)));
+      }
       const p = smooth(0, 1, at / arrive[0]), far = distFor(1.9);
       return make(points[0].clone(), Math.exp(lerp(Math.log(far), Math.log(stopDist[0]), p)));
     }
@@ -128,7 +136,7 @@ export function buildTimeline(stops: Stop[], legs: Leg[], look: Look): Timeline 
   if (lastStay?.t1 === duration) lastStay.t1 = lerp(outro[0], outro[1], 0.5);
 
   return {
-    duration, outro, legs: times, arrive, leave, stays, camera, motion, final,
+    duration, title, outro, legs: times, arrive, leave, stays, camera, motion, final,
     drawn(i, at) { const l = times[i]; return at >= l.t1 ? 1 : at <= l.t0 ? 0 : ease(l, (at - l.t0) / (l.t1 - l.t0)); },
   };
 }

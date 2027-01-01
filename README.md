@@ -19,7 +19,7 @@ npm run dev
 1. Add stops by city name, national park, airport code (`CPH`) or coordinates (`47.5, 19.04`). Drag to reorder, or insert a stop above or below another from its `…` menu. **Select** ticks several stops to move, copy, cut, paste or delete them together, also into another trip.
 2. Choose how you got to each stop. In the `…` menu a stop can be renamed, changed to a different place, moved to exact coordinates, or turned into a pass-through point that only bends the route.
 3. Missing a place? Choose "Add your own place" in the search, or open **My places**. Type the coordinates or pick the spot on the map.
-4. Set shape, colour, speed and overlays under **Look**. Water comes in two versions: bright blue, or satellite, where rivers and lakes are shown exactly as photographed and the sea has NASA's original colours.
+4. Set the opening title, subtitle and how long they stay, the shape, colour, speed and overlays under **Look**. Without a title of its own, the video opens with the trip's name. Water comes in two versions: bright blue, or satellite, where rivers and lakes are shown exactly as photographed and the sea has NASA's original colours.
 5. **Export** to MP4, MOV, WebM or GIF; square, 9:16, 4:5 or 16:9; 720p to 4K; 30 or 60 fps.
 
 Trips and your own places are saved in this browser's local storage. **Download** saves the open trip as a file, **Upload** opens one (or drop it on the window), and **Back up all** saves everything. Uploading never overwrites a trip you already have.

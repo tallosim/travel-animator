@@ -5,7 +5,7 @@ import { angle, km, slerp, toLonLat, toVec, type LonLat } from '../src/engine/ge
 import { buildLegs, type Leg } from '../src/engine/routes';
 import { sameMoment } from '../src/engine/moment';
 import { buildTimeline } from '../src/engine/timeline';
-import { DEFAULT_LOOK, fromFile, merge, newTrip, toFile, uid } from '../src/store';
+import { DEFAULT_LOOK, fromFile, merge, newTrip, openingOf, toFile, uid } from '../src/store';
 import sharp from 'sharp';
 import { boatRoute, source } from '../src/data/boat';
 import { seaRoute } from '../src/data/sea';
@@ -285,4 +285,39 @@ describe('boat trips on inland waters', () => {
     expect(len).toBeLessThan(hi);
     for (const p of via) expect(Math.min(...r.line.flatMap((q, i) => (i ? [0, 0.25, 0.5, 0.75].map((t) => km([r.line[i - 1][0] + (q[0] - r.line[i - 1][0]) * t, r.line[i - 1][1] + (q[1] - r.line[i - 1][1]) * t], p)) : []))), `passes ${p}`).toBeLessThan(3);
   }, 20_000);
+});
+
+describe('the opening title', () => {
+  const look = { ...DEFAULT_LOOK, title: 'Norway', subtitle: 'Summer 2026' };
+  const time = async (l: typeof look) => { const stops = [stop('Budapest', 'car'), stop('Vienna', 'car')]; return buildTimeline(stops, await buildLegs(stops), l); };
+  it('adds time at the start, and nothing when it is off or empty', async () => {
+    const plain = await time(DEFAULT_LOOK), on = await time(look), off = await time({ ...look, opening: false });
+    expect(off.duration).toBeCloseTo(plain.duration, 9);
+    expect(off.title).toBe(0);
+    expect(on.duration - plain.duration).toBeCloseTo(on.title, 9);
+    expect((await time({ ...look, title: '' })).title).toBe(on.title); // a subtitle alone also counts
+  });
+  it('lasts as long as set, at any speed', async () => {
+    const plain = (await time(DEFAULT_LOOK)).duration, fast = (await time({ ...DEFAULT_LOOK, speed: 2 })).duration;
+    for (const openingTime of [1, 6.5, 10]) {
+      expect((await time({ ...look, openingTime })).duration - plain).toBeCloseTo(openingTime, 9);
+      expect((await time({ ...look, openingTime, speed: 2 })).duration - fast).toBeCloseTo(openingTime, 9);
+    }
+  });
+  it.each([1, 2.8, 10])('turns the globe slowly and sets off without a jolt, in %s s', async (openingTime) => {
+    const tl = await time({ ...look, openingTime });
+    let prev = tl.camera(0);
+    for (let t = 1 / 60; t < tl.arrive[0] + 0.5; t += 1 / 60) {
+      const c = tl.camera(t);
+      expect(angle(c.target, prev.target) / Math.min(1.5, c.dist * 0.54), `turn at ${t.toFixed(2)}`).toBeLessThan(t < tl.title ? 0.008 : 1 / 15);
+      expect(Math.abs(Math.log(c.dist / prev.dist)), `zoom at ${t.toFixed(2)}`).toBeLessThan(0.16);
+      prev = c;
+    }
+  });
+  it('uses the trip name unless a title is typed, but not the name of an unnamed trip', () => {
+    const named = { ...newTrip('Norway 2026'), look: { ...DEFAULT_LOOK } };
+    expect(openingOf(named).title).toBe('Norway 2026');
+    expect(openingOf({ ...named, look: { ...DEFAULT_LOOK, title: ' Fjords ', subtitle: ' by boat ' } })).toMatchObject({ title: 'Fjords', subtitle: 'by boat' });
+    expect(openingOf(newTrip()).title).toBe('');
+  });
 });

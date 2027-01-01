@@ -101,7 +101,7 @@ export class TripRenderer {
     const shapes = new Map<string, Shape>();
     await Promise.all([
       ...(look.highlight ? [...new Set(stops.filter((s) => !s.via).map((s) => s.place.cc))].filter(Boolean) : []).map(async (cc) => { shapes.set(cc, await loadShape(cc)); }),
-      document.fonts.load(`600 20px ${FONT}`, names || 'a').catch(() => []),
+      ...[500, 600, 720].map((w) => document.fonts.load(`${w} 20px ${FONT}`, `${names}${look.title}${look.subtitle}` || 'a').catch(() => [])),
       ...[...new Set(stops.map((s) => s.place.cc))].filter(Boolean).map((cc) => this.loadFlag(cc)),
     ]);
     if (version !== this.version) return null;
@@ -442,6 +442,7 @@ export class TripRenderer {
     }
 
     if (this.look.summary && closing > 0) this.summary(legs, tl, t, W, H, s);
+    if (tl.title && t < tl.title + 0.6) this.title(tl, t, W, H, s);
     c.globalAlpha = 1;
   }
 
@@ -451,6 +452,44 @@ export class TripRenderer {
     c.beginPath(); c.roundRect(x, y, w, w * 0.75, 3 * s); c.clip();
     c.drawImage(img, x, y, w, w * 0.75);
     c.restore();
+  }
+
+  /** Title and subtitle over the globe. They are there from the first frame, which is often used as the cover. */
+  private title(tl: Timeline, t: number, W: number, H: number, s: number) {
+    const c = this.ctx, a = 1 - smooth(tl.title - 0.1, tl.title + 0.5, t), drift = 1 + 0.025 * (t / tl.title), width = W * 0.84;
+    c.globalAlpha = 0.5 * a;
+    c.fillStyle = '#0a0d12';
+    c.fillRect(0, 0, W, H);
+    c.textAlign = 'center';
+    c.fillStyle = '#fff';
+    c.save();
+    c.translate(W / 2, H / 2);
+    c.scale(drift, drift);
+    const { title, subtitle } = this.look, small = (title ? 38 : 64) * s;
+    /** Sets the text as large as fits in a few lines. */
+    const fit = (text: string, size: number, weight: number, most: number, min: number) => {
+      for (;; size *= 0.92) {
+        this.font(size, weight);
+        const lines = balance(c, text, width, most);
+        if (size <= min || (lines.length <= most && lines.every((l) => c.measureText(l).width <= width))) return { lines, size };
+      }
+    };
+    const big = title ? fit(title, 104 * s, 720, 3, 40 * s) : { lines: [], size: 0 }, sub = subtitle ? fit(subtitle, small, 500, 2, 20 * s) : { lines: [], size: 0 };
+    const bigH = big.lines.length * big.size * 1.1, gap = title && subtitle ? big.size * 0.32 : 0, subH = sub.lines.length * sub.size * 1.3;
+    let y = -(bigH + gap + subH) / 2;
+    c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 24 * s;
+    c.globalAlpha = a;
+    this.font(big.size || 1, 720);
+    c.letterSpacing = `${-0.022 * big.size}px`;
+    for (const l of big.lines) { c.fillText(l, 0, y + big.size * 0.55); y += big.size * 1.1; }
+    c.letterSpacing = '0px';
+    y += gap;
+    c.globalAlpha = a * 0.86;
+    this.font(sub.size || 1, 500);
+    for (const l of sub.lines) { c.fillText(l, 0, y + sub.size * 0.65); y += sub.size * 1.3; }
+    c.restore();
+    c.shadowBlur = 0;
+    c.textAlign = 'left';
   }
 
   private extremes(): number[] {
@@ -516,4 +555,18 @@ function wrap(c: CanvasRenderingContext2D, text: string, max: number): string[] 
     if (last && c.measureText(next).width > max && lines.length < 2) lines.push(word); else lines[lines.length - 1] = next;
   }
   return lines;
+}
+
+/** Breaks a text into at most `most` lines of similar length, which looks better in a title than a full first line. */
+function balance(c: CanvasRenderingContext2D, text: string, max: number, most: number): string[] {
+  const words = text.split(/\s+/), fill = (width: number) => {
+    const lines = [words[0]];
+    for (const w of words.slice(1)) { const next = `${lines[lines.length - 1]} ${w}`; if (c.measureText(next).width > width) lines.push(w); else lines[lines.length - 1] = next; }
+    return lines;
+  };
+  const count = fill(max).length;
+  if (count === 1 || count > most) return fill(max);
+  let lo = 0, hi = max;
+  for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (fill(mid).length <= count && fill(mid).every((l) => c.measureText(l).width <= max)) hi = mid; else lo = mid; }
+  return fill(hi);
 }

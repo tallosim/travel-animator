@@ -42,6 +42,12 @@ export interface Look {
   vehicleSize: number;
   /** 'blue': brightened for the map; 'satellite': as in the source images. */
   water: 'blue' | 'satellite';
+  /** Start with a title over the globe. An empty title means the trip's name. */
+  opening: boolean;
+  title: string;
+  subtitle: string;
+  /** Seconds the title stays before the camera zooms to the first stop. */
+  openingTime: number;
   highlight: boolean;
   countryNames: boolean;
   counter: boolean;

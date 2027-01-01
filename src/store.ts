@@ -8,9 +8,12 @@ const ASPECTS: Aspect[] = ['16:9', '1:1', '4:5', '9:16'];
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 export const DEFAULT_LOOK: Look = {
   aspect: '1:1', speed: 1, hold: 0.7, units: 'km', color: '#2f86ff', vehicleSize: 1,
-  water: 'blue', highlight: true, countryNames: true, counter: true, summary: true,
+  water: 'blue', opening: true, title: '', subtitle: '', openingTime: 2.8, highlight: true, countryNames: true, counter: true, summary: true,
 };
-export const newTrip = (name = 'New trip', stops: Stop[] = []): Trip => ({ id: uid(), name, updated: Date.now(), stops, look: { ...DEFAULT_LOOK } });
+export const NEW_TRIP = 'New trip';
+/** The look with the texts that really appear: no title card for a trip that has no name yet. */
+export const openingOf = ({ name, look }: Pick<Trip, 'name' | 'look'>): Look => ({ ...look, title: look.title.trim() || (name === NEW_TRIP ? '' : name.trim()), subtitle: look.subtitle.trim() });
+export const newTrip = (name = NEW_TRIP, stops: Stop[] = []): Trip => ({ id: uid(), name, updated: Date.now(), stops, look: { ...DEFAULT_LOOK } });
 
 function sampleTrip(): Trip {
   const at = (mode: Mode, name: string, cc: string, lat: number, lon: number, more: Partial<Place> = {}): Stop => ({ id: uid(), mode, place: { name, cc, lat, lon, kind: 'city', ...more } });
@@ -52,7 +55,7 @@ export function readTrip(x: unknown): Trip | null {
     look: {
       aspect: ASPECTS.includes(l.aspect as Aspect) ? (l.aspect as Aspect) : d.aspect, speed: num(l.speed, 0.25, 4, d.speed), hold: num(l.hold, 0, 10, d.hold),
       units: l.units === 'mi' ? 'mi' : 'km', color: /^#[0-9a-f]{6}$/i.test(str(l.color)) ? str(l.color) : d.color, vehicleSize: num(l.vehicleSize, 0.4, 2.5, d.vehicleSize),
-      water: l.water === 'satellite' ? 'satellite' : 'blue', highlight: bool(l.highlight, d.highlight), countryNames: bool(l.countryNames, d.countryNames), counter: bool(l.counter, d.counter), summary: bool(l.summary, d.summary),
+      water: l.water === 'satellite' ? 'satellite' : 'blue', opening: bool(l.opening, d.opening), title: str(l.title, 80), subtitle: str(l.subtitle), openingTime: num(l.openingTime, 1, 10, d.openingTime), highlight: bool(l.highlight, d.highlight), countryNames: bool(l.countryNames, d.countryNames), counter: bool(l.counter, d.counter), summary: bool(l.summary, d.summary),
     },
   };
 }

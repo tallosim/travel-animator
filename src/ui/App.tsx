@@ -2,9 +2,9 @@ import { ArrowDown, ArrowUp, ClipboardPaste, Copy, Download, FilePlus2, Film, Fo
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { countryAt, loadPlaces, stopName } from '../data/places';
 import { CREDIT, TripRenderer, type Scene } from '../engine/renderer';
-import { download, fileName, fromFile, merge, newTrip, toFile, uid, useLibrary } from '../store';
+import { NEW_TRIP, download, fileName, fromFile, merge, newTrip, openingOf, toFile, uid, useLibrary } from '../store';
 import { copiedStops, copyStops, insert, nudge, paste, type Side } from '../stops';
-import type { Place, Stop } from '../types';
+import type { Look, Place, Stop } from '../types';
 import { ExportDialog } from './ExportDialog';
 import { LookPanel } from './LookPanel';
 import { Flag } from './modes';
@@ -12,6 +12,13 @@ import { PlaceDialog, draftOf, type Draft, type Purpose } from './PlaceDialog';
 import { PlaceSearch } from './PlaceSearch';
 import { Stage, type StageHandle } from './Stage';
 import { StopList } from './StopList';
+
+/** A text that follows typing once it pauses, and at once when `key` changes. */
+function useSettled(text: string, key: string): string {
+  const [settled, setSettled] = useState({ text, key });
+  useEffect(() => { const h = setTimeout(() => setSettled({ text, key }), 250); return () => clearTimeout(h); }, [text, key]);
+  return settled.key === key ? settled.text : text;
+}
 
 export function App() {
   const lib = useLibrary(), { trip, trips, update, places } = lib;
@@ -32,11 +39,14 @@ export function App() {
   }, []);
 
   const { stops, look } = trip;
+  // Typing a title would otherwise rebuild the scene with every letter.
+  const shown = openingOf(trip), texts = useSettled(JSON.stringify({ title: shown.title, subtitle: shown.subtitle }), trip.id);
+  const lookKey = JSON.stringify({ ...shown, ...(JSON.parse(texts) as Partial<Look>) });
   useEffect(() => {
     if (!renderer || exporting) return;
     setRouting(true);
-    renderer.setTrip(stops, look).then((s) => { if (s) { setScene(s); setRouting(false); } }, (e) => { setRouting(false); setNotice({ text: `The routes could not be worked out. ${e instanceof Error ? e.message : e}`, bad: true }); });
-  }, [renderer, stops, look, exporting]);
+    renderer.setTrip(stops, JSON.parse(lookKey) as Look).then((s) => { if (s) { setScene(s); setRouting(false); } }, (e) => { setRouting(false); setNotice({ text: `The routes could not be worked out. ${e instanceof Error ? e.message : e}`, bad: true }); });
+  }, [renderer, stops, lookKey, exporting]);
 
   const say = useCallback((text: string, more: { bad?: boolean; undo?: () => void } = {}) => setNotice({ text, ...more }), []);
   useEffect(() => { if (notice) { const h = setTimeout(() => setNotice(null), notice.undo || notice.bad ? 9000 : 4000); return () => clearTimeout(h); } }, [notice]);
@@ -71,7 +81,7 @@ export function App() {
     const at = trips.indexOf(trip), rest = trips.filter((t) => t !== trip);
     lib.setTrips(rest.length ? rest : [newTrip()]);
     if (rest.length) lib.open(rest[Math.max(0, at - 1)].id);
-    say(`Deleted “${trip.name}”.`, { undo: () => { lib.setTrips((all) => [trip, ...all.filter((t) => t.stops.length || t.name !== 'New trip')]); lib.open(trip.id); } });
+    say(`Deleted “${trip.name}”.`, { undo: () => { lib.setTrips((all) => [trip, ...all.filter((t) => t.stops.length || t.name !== NEW_TRIP)]); lib.open(trip.id); } });
   };
   // ---- working on several stops at once
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null), [copied, setCopied] = useState(copiedStops);
@@ -183,7 +193,7 @@ export function App() {
                   <div ref={end} className="tail" />
                 </>
               )}
-              {tab === 'look' && <LookPanel look={look} onChange={(l) => update((t) => ({ look: { ...t.look, ...l } }))} />}
+              {tab === 'look' && <LookPanel look={look} tripName={trip.name === NEW_TRIP ? '' : trip.name} onShowOpening={() => stage.current?.seek(0)} onChange={(l) => update((t) => ({ look: { ...t.look, ...l } }))} />}
               {tab === 'places' && (
                 <div className="mine">
                   {!places.length && <p className="hint">Places you add yourself, like a cabin, a trailhead or a campsite, are kept here and show up in the search.</p>}
