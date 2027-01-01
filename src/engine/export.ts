@@ -3,7 +3,8 @@ import type { Look } from '../types';
 import { frameSize, type TripRenderer } from './renderer';
 
 export type FileType = 'mp4' | 'mov' | 'webm' | 'gif';
-export interface ExportOptions { type: FileType; short: number; fps: number }
+export interface ExportOptions { type: FileType; short: number; fps: number; /** Longest part in seconds; 0 keeps the video in one piece. */ split: number }
+export const GIF_FPS = 15;
 export const FILE_TYPES: Record<FileType, { label: string; note: string; codecs: VideoCodec[] }> = {
   mp4: { label: 'MP4', note: 'Plays everywhere', codecs: ['avc', 'hevc'] },
   mov: { label: 'MOV', note: 'For Final Cut, iMovie', codecs: ['avc', 'hevc'] },
@@ -11,12 +12,24 @@ export const FILE_TYPES: Record<FileType, { label: string; note: string; codecs:
   gif: { label: 'GIF', note: 'Silent loop, 480p', codecs: [] },
 };
 
-/** Renders every frame in order, waiting for map imagery, so no frame is ever blurry or dropped. */
-export async function exportTrip(r: TripRenderer, look: Look, o: ExportOptions, progress: (done: number) => void, signal: AbortSignal): Promise<Blob> {
+/**
+ * First frame of every part, followed by the total. The parts are equally long and at most `split`
+ * seconds, so that the last one is never a leftover of a moment.
+ */
+export function cuts(duration: number, { type, fps, split }: Pick<ExportOptions, 'type' | 'fps' | 'split'>): number[] {
+  const frames = Math.ceil(duration * (type === 'gif' ? GIF_FPS : fps)), parts = split && type !== 'gif' ? Math.max(1, Math.ceil(frames / (split * fps))) : 1;
+  return Array.from({ length: parts + 1 }, (_, i) => Math.round((i * frames) / parts));
+}
+
+/**
+ * Renders every frame in order, waiting for map imagery, so no frame is ever blurry or dropped.
+ * Hands over each part as soon as it is finished.
+ */
+export async function exportTrip(r: TripRenderer, look: Look, o: ExportOptions, progress: (done: number) => void, finished: (part: Blob) => void, signal: AbortSignal): Promise<void> {
   const duration = r.scene?.timeline.duration ?? 0;
   if (!duration) throw new Error('Add at least one place first.');
-  const gif = o.type === 'gif', fps = gif ? 15 : o.fps;
-  const [W, H] = frameSize(look.aspect, gif ? 480 : o.short), frames = Math.ceil(duration * fps);
+  const gif = o.type === 'gif', fps = gif ? GIF_FPS : o.fps;
+  const [W, H] = frameSize(look.aspect, gif ? 480 : o.short), at = cuts(duration, o), frames = at[at.length - 1];
   r.setSize(W, H);
 
   const draw = async (i: number) => {
@@ -38,26 +51,30 @@ export async function exportTrip(r: TripRenderer, look: Look, o: ExportOptions, 
       enc.writeFrame(applyPalette(data, palette), W, H, { palette, delay: 1000 / fps });
     }
     enc.finish();
-    return new Blob([enc.bytes() as BlobPart], { type: 'image/gif' });
+    finished(new Blob([enc.bytes() as BlobPart], { type: 'image/gif' }));
+    return;
   }
 
   const bitrate = Math.round(Math.min(60e6, 12e6 * Math.pow((W * H) / (1920 * 1080), 0.85) * (fps / 30) ** 0.6));
   let codec: VideoCodec | undefined;
   for (const c of FILE_TYPES[o.type].codecs) if (await canEncodeVideo(c, { width: W, height: H, bitrate })) { codec = c; break; }
   if (!codec) throw new Error(`This browser cannot make ${FILE_TYPES[o.type].label} video at ${W}×${H}. Try another file type, a smaller size, or Chrome or Edge.`);
-  const target = new BufferTarget();
-  const output = new Output({ format: o.type === 'webm' ? new WebMOutputFormat() : o.type === 'mov' ? new MovOutputFormat() : new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
-  const source = new CanvasSource(r.canvas, { codec, bitrate, keyFrameInterval: 2 });
-  output.addVideoTrack(source, { frameRate: fps });
-  await output.start();
-  try {
-    for (let i = 0; i < frames; i++) { await draw(i); await source.add(i / fps, 1 / fps); }
-    await output.finalize();
-  } catch (err) {
-    await output.cancel().catch(() => {});
-    throw err;
+  for (let part = 0; part + 1 < at.length; part++) {
+    const target = new BufferTarget();
+    const output = new Output({ format: o.type === 'webm' ? new WebMOutputFormat() : o.type === 'mov' ? new MovOutputFormat() : new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
+    const source = new CanvasSource(r.canvas, { codec, bitrate, keyFrameInterval: 2 });
+    output.addVideoTrack(source, { frameRate: fps });
+    await output.start();
+    try {
+      // Every part is a video of its own, so its time starts at 0 again.
+      for (let i = at[part]; i < at[part + 1]; i++) { await draw(i); await source.add((i - at[part]) / fps, 1 / fps); }
+      await output.finalize();
+    } catch (err) {
+      await output.cancel().catch(() => {});
+      throw err;
+    }
+    finished(new Blob([target.buffer!], { type: await output.getMimeType().catch(() => `video/${o.type}`) }));
   }
-  return new Blob([target.buffer!], { type: await output.getMimeType().catch(() => `video/${o.type}`) });
 }
 
 /** Lets the page repaint. Unlike requestAnimationFrame this keeps running in a background tab. */
