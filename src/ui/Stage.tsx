@@ -1,6 +1,7 @@
 import { Maximize, Minimize, Pause, Play, SkipBack } from 'lucide-react';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { clamp, toLonLat, toVec, type LonLat } from '../engine/geo';
+import { sameMoment } from '../engine/moment';
 import { frameSize, type Scene, type TripRenderer } from '../engine/renderer';
 import type { Look } from '../types';
 
@@ -23,7 +24,15 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ renderer, l
     seek: (t) => { time.current = t; dirty.current = true; setPlaying(false); },
     play: () => { time.current = 0; setPlaying(true); }, pause: () => setPlaying(false), repaint: () => { dirty.current = true; },
   }), []);
-  useEffect(() => { time.current = Math.min(time.current, duration); dirty.current = true; if (!duration) setPlaying(false); }, [scene, duration]);
+  // When the route changes, keep showing the same place rather than the same second.
+  const shown = useRef<Scene | null>(null);
+  useEffect(() => {
+    time.current = scene && shown.current && shown.current !== scene ? sameMoment(shown.current, scene, time.current) : time.current;
+    time.current = Math.min(time.current, duration);
+    shown.current = scene;
+    dirty.current = true;
+    if (!duration) setPlaying(false);
+  }, [scene, duration]);
   useEffect(() => { renderer.globe.onLoad = () => { dirty.current = true; }; return () => { renderer.globe.onLoad = null; }; }, [renderer]);
 
   // Put the renderer's canvas on stage and keep its size matched to the space.

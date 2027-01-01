@@ -24,6 +24,9 @@ interface Props {
   onSelect(ids: ReadonlySet<string>): void;
 }
 
+/** Brings a new field into view when it appears, and only then. Stable, so that redrawing does not repeat it. */
+const showOnce = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
+
 export function StopList({ stops, legs, look, custom, onChange, onSeek, onReplace, onCreate, onInsert, onInsertNew, onMove, selected, onSelect }: Props) {
   const [openId, setOpenId] = useState<string | null>(null), [drag, setDrag] = useState<number | null>(null), [over, setOver] = useState<number | null>(null);
   const edit = (i: number, change: Partial<Stop>) => onChange(stops.map((s, j) => (j === i ? { ...s, ...change } : s)));
@@ -46,7 +49,7 @@ export function StopList({ stops, legs, look, custom, onChange, onSeek, onReplac
 
   /** Search field at the spot where the new stop will go. */
   const addField = (s: Stop, side: Side) => adding?.id === s.id && adding.side === side && !selected && (
-    <div className={`insert ${side}`} ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+    <div className={`insert ${side}`} ref={showOnce}>
       <PlaceSearch below autoFocus custom={custom} placeholder={`Add a stop ${side === 'above' ? 'before' : 'after'} ${stopName(s)}`}
         onPick={(p) => { setAdding(null); onInsert(s.id, side, p); }} onCreate={(d) => { setAdding(null); onInsertNew(d, s.id, side); }}
         // Switching to another app, say to copy coordinates, also takes the focus away: stay open then.

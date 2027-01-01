@@ -21,7 +21,7 @@ export function frameSize(aspect: Aspect, short: number): [number, number] {
 }
 
 interface Outline { cc: string; highlight: Highlight; ribbon: Ribbon }
-export interface Scene { legs: Leg[]; timeline: Timeline }
+export interface Scene { stops: Stop[]; legs: Leg[]; timeline: Timeline }
 
 export class TripRenderer {
   readonly canvas: HTMLCanvasElement;
@@ -131,7 +131,7 @@ export class TripRenderer {
     this.globe.tint.setStyle(raw, THREE.LinearSRGBColorSpace);
     this.vehicles.forEach((v) => v.root.removeFromParent());
     this.vehicles.clear();
-    return (this.scene = { legs, timeline });
+    return (this.scene = { stops, legs, timeline });
   }
 
   private async loadFlag(cc: string) {

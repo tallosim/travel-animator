@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ClipboardPaste, Copy, Download, FilePlus2, Film, FolderDown, ListChecks, Pencil, Scissors, Trash2, Upload } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { countryAt, loadPlaces, stopName } from '../data/places';
 import { CREDIT, TripRenderer, type Scene } from '../engine/renderer';
 import { download, fileName, fromFile, merge, newTrip, toFile, uid, useLibrary } from '../store';
@@ -60,6 +60,11 @@ export function App() {
     update((t) => ({ stops: insert(t.stops, keep(place), t.stops.length) }));
     setTimeout(() => end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60);
   };
+  // The list makes way for the place form and for the other tabs: bring it back just as it was.
+  const list = useRef<HTMLDivElement>(null), listTop = useRef(0), listShown = tab === 'route' && !draft;
+  useLayoutEffect(() => { listTop.current = 0; }, [trip.id]);
+  useLayoutEffect(() => { if (listShown && list.current) list.current.scrollTop = listTop.current; }, [listShown, trip.id]);
+
   const closeDraft = () => { setDraft(null); setTarget(null); setPicking(false); };
 
   const removeTrip = () => {
@@ -159,7 +164,7 @@ export function App() {
         ) : (
           <>
             <nav role="tablist">{([['route', 'Route'], ['look', 'Look'], ['places', 'My places']] as const).map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}</button>)}</nav>
-            <div className="scroll">
+            <div className="scroll" ref={list} onScroll={(e) => { if (listShown) listTop.current = e.currentTarget.scrollTop; }}>
               {tab === 'route' && (
                 <>
                   {!stops.length && <p className="hint">Where does the trip start? Search for a city, an airport code like CPH, or paste coordinates.</p>}

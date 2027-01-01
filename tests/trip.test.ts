@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { countries, countryAt, loadPlaces, loadSmall, parseCoords, search, stopName } from '../src/data/places';
 import { angle, km, slerp, toLonLat, toVec, type LonLat } from '../src/engine/geo';
 import { buildLegs, type Leg } from '../src/engine/routes';
+import { sameMoment } from '../src/engine/moment';
 import { buildTimeline } from '../src/engine/timeline';
 import { DEFAULT_LOOK, fromFile, merge, newTrip, toFile, uid } from '../src/store';
 import { seaRoute } from '../src/data/sea';
@@ -229,5 +230,39 @@ describe('driving to places off the main roads', () => {
     expect(leg.km).toBeGreaterThan(lo);
     expect(leg.km).toBeLessThan(hi);
     expect(swim(leg)).toBeLessThan(water);
+  });
+});
+
+describe('the preview after a change', () => {
+  const at = (name: string, lon: number, lat: number): Stop => ({ id: name, mode: 'plane', place: { name, cc: '', lat, lon, kind: 'city' } });
+  const all = { A: at('A', 10, 56), B: at('B', 12, 55), C: at('C', 19, 47), D: at('D', 2, 48), E: at('E', -3, 40) };
+  const scene = async (names: string, look = DEFAULT_LOOK) => { const stops = [...names].map((n) => all[n as keyof typeof all]); return { stops, timeline: buildTimeline(stops, await buildLegs(stops), look) }; };
+  /** Degrees between what two scenes show. */
+  const apart = (a: Awaited<ReturnType<typeof scene>>, t: number, b: typeof a, u: number) => (angle(a.timeline.camera(t).target, b.timeline.camera(u).target) * 180) / Math.PI;
+  it.each([['ABCDE', 'ACBDE'], ['ABCDE', 'CABDE'], ['ABCDE', 'ABDEC'], ['ABCDE', 'BC'], ['ABC', 'ADEBC']])('stays at C when %s becomes %s', async (from, to) => {
+    const a = await scene(from), b = await scene(to), t = a.timeline.arrive[from.indexOf('C')] + 0.3, u = sameMoment(a, b, t);
+    expect(apart(a, t, b, u)).toBeLessThan(0.01);
+    expect(b.timeline.motion(u)).toBeNull();
+  });
+  it('stays at the same point of a leg that is still there, also at another speed', async () => {
+    const a = await scene('ABCD'), l = a.timeline.legs[1], t = l.t0 + 0.3 * (l.t1 - l.t0);
+    for (const b of [await scene('DABC'), await scene('ABCD', { ...DEFAULT_LOOK, speed: 2 })]) expect(apart(a, t, b, sameMoment(a, b, t))).toBeLessThan(0.5);
+  });
+  it('goes to the nearer end when the leg is gone', async () => {
+    const a = await scene('ABCD'), b = await scene('ACBD'), l = a.timeline.legs[1];
+    const early = b.timeline.camera(sameMoment(a, b, l.t0 + 0.2 * (l.t1 - l.t0))), late = b.timeline.camera(sameMoment(a, b, l.t0 + 0.8 * (l.t1 - l.t0)));
+    expect(angle(early.target, toVec(12, 55))).toBeLessThan(1e-3);
+    expect(angle(late.target, toVec(19, 47))).toBeLessThan(1e-3);
+  });
+  it('goes to a neighbour when the stop is deleted, and to the start in another trip', async () => {
+    const a = await scene('ABC'), t = a.timeline.arrive[1] + 0.3, b = await scene('AC'), c = await scene('DE');
+    expect(angle(b.timeline.camera(sameMoment(a, b, t)).target, toVec(10, 56))).toBeLessThan(1e-3);
+    expect(sameMoment(a, c, t)).toBe(0);
+  });
+  it('leaves the start, the closing view and an unchanged trip alone', async () => {
+    const a = await scene('ABC'), b = await scene('ACB');
+    expect(sameMoment(a, b, 0)).toBe(0);
+    expect(sameMoment(a, b, a.timeline.duration)).toBeCloseTo(b.timeline.duration, 6);
+    for (let t = 0; t <= a.timeline.duration; t += 0.37) expect(sameMoment(a, a, t)).toBeCloseTo(t, 6);
   });
 });

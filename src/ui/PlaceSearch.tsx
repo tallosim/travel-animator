@@ -36,7 +36,7 @@ export function PlaceSearch({ custom, placeholder, autoFocus, below, onPick, onC
   const hits = useMemo(() => (parseCoords(query) ? [] : search(query, custom, 12)), [query, custom, loaded]);
   useEffect(() => setActive(0), [query]);
   const create = () => { onCreate(coords ?? { name: text.trim() }); setText(''); setOpen(false); };
-  const choose = (i: number) => { if (i < hits.length) { onPick(hits[i]); setText(''); input.current?.focus(); } else create(); };
+  const choose = (i: number) => { if (i < hits.length) { onPick(hits[i]); setText(''); input.current?.focus({ preventScroll: true }); } else create(); };
 
   return (
     <div className={down ? 'search below' : 'search'}>
