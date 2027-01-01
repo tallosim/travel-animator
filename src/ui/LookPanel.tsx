@@ -1,3 +1,4 @@
+import { WATERMARK } from '../engine/renderer';
 import type { Aspect, Look } from '../types';
 
 const SHAPES: { id: Aspect; label: string; w: number; h: number }[] = [
@@ -12,7 +13,7 @@ export function LookPanel({ look, tripName, onChange, onShowOpening }: Props) {
     <label className="slider"><span>{label}<output>{look[key].toFixed(step < 0.1 ? 2 : 1)}{unit}</output></span>
       <input type="range" min={min} max={max} step={step} value={look[key]} onChange={(e) => onChange({ [key]: +e.target.value })} /></label>
   );
-  const toggle = (label: string, key: 'highlight' | 'countryNames' | 'counter' | 'summary') => (
+  const toggle = (label: string, key: 'highlight' | 'countryNames' | 'counter' | 'summary' | 'watermark') => (
     <label className="check"><input type="checkbox" checked={look[key]} onChange={(e) => onChange({ [key]: e.target.checked })} /><span>{label}</span></label>
   );
   const colors = (label: string, key: 'color' | 'countryColor') => (
@@ -53,6 +54,7 @@ export function LookPanel({ look, tripName, onChange, onShowOpening }: Props) {
         {toggle('Country names', 'countryNames')}
         {toggle('Distance counter', 'counter')}
         {toggle('Totals at the end', 'summary')}
+        {WATERMARK && toggle(`Watermark (${WATERMARK})`, 'watermark')}
         <div className="seg" role="radiogroup" aria-label="Units">{(['km', 'mi'] as const).map((u) => <button key={u} role="radio" aria-checked={look.units === u} onClick={() => onChange({ units: u })}>{u === 'km' ? 'Kilometres' : 'Miles'}</button>)}</div>
       </fieldset>
     </div>

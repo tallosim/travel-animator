@@ -128,6 +128,11 @@ describe('trip files', () => {
     const bare = (s: Stop[]) => s.map(({ id: _, ...r }) => r);
     expect({ ...back, stops: bare(back.stops) }).toEqual({ ...t, stops: bare(t.stops) });
   });
+  it('keep the watermark unless it was turned off', () => {
+    const read = (look: object) => fromFile(JSON.stringify({ app: 'travel-animator', trips: [{ name: 'X', stops: [], look }] })).trips[0].look.watermark;
+    expect(read({})).toBe(true); // trips from before there was one
+    expect(read({ watermark: false })).toBe(false);
+  });
   it('never overwrite a trip that is already here', () => {
     const t = trip(), { bundle, open } = merge({ trips: [t], places: [] }, fromFile(toFile({ trips: [{ ...t, name: 'Other' }], places: [] })));
     expect(bundle.trips).toHaveLength(2);

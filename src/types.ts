@@ -55,6 +55,8 @@ export interface Look {
   countryNames: boolean;
   counter: boolean;
   summary: boolean;
+  /** Show the site's watermark, if this build has one (VITE_WATERMARK). */
+  watermark: boolean;
 }
 
 export interface Trip {
