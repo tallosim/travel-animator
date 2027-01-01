@@ -56,24 +56,30 @@ Add `-- --only parks,places` to run single steps (`node scripts/data.mjs --help`
 
 ### `data.config.json`
 
-| Setting | Meaning |
+`regions` holds everything that is set per area. The rest of the file applies to the whole world.
+
+| In each of `regions` | Meaning |
 |---|---|
-| `paths.cache`, `paths.output` | Folders for downloads and for the finished data |
-| `countryGroups` | Names for lists of countries, to use instead of single codes below |
-| `regions` | Areas with detailed imagery and with road, rail and ferry routes |
-| `regions[].id`, `name` | Short id for file names; name shown in the app |
-| `regions[].countries` | Two-letter codes or group names |
-| `regions[].box` | `[west, south, east, north]` in degrees; routes are mapped inside it |
-| `regions[].imageryBox` | Box for the detailed imagery, if it should differ |
-| `regions[].coarseBorders` | Countries that use the simpler border shape |
+| `id`, `name` | Short id for file names; name shown in the app |
+| `box` | `[west, south, east, north]` in degrees; routes are mapped inside it |
+| `imageryBox` | Box for the detailed imagery, if it should differ |
+| `countries` | Two-letter codes of the countries in the region |
+| `network.roads` | Any of `motorway`, `trunk`, `primary`, `secondary`, or `[]` for none. Without `secondary` the download and the routing data are much smaller, but many smaller towns are only reached by a straight line |
+| `network.rail`, `ferries`, `rivers` | `true` or `false`: railways, ferry lines, and rivers for boat trips |
+| `everySettlement` | Where even the smallest village can be found: `true` for all countries of the region, `false` for none, a list like `["DK", "SE"]` for only these, or `{ "except": ["RU"] }` for all but these |
+| `limits` | Box to cut a country's villages to, for example `{ "RU": [19, -90, 60, 90] }` for Russia up to the Urals |
+| `coarseBorders` | Countries that use the simpler border shape |
+
+A network setting that is left out counts as on; `everySettlement` counts as `false`.
+
+| For the whole world | Meaning |
+|---|---|
 | `imagery.month` | NASA image of that month of 2004: `july` is green, `january` has snow in the north |
 | `imagery.sentinel` | `false` leaves out Sentinel-2: a much smaller download, but only 500 m per pixel |
-| `imagery.detailLevel` | `7` = 125 m per pixel, `6` = 250 m, `5` = 500 m. Each step down makes the app much smaller |
-| `network` | Road types (`motorway`, `trunk`, `primary`, `secondary`), `rail` and `ferries`. Without `secondary` the download and the routing data are much smaller, but many smaller towns are only reached by a straight line |
-| `places.worldMinPopulation` | `500`, `1000`, `5000` or `15000` |
-| `places.everySettlement` | Countries where even the smallest village can be found |
-| `places.limits` | Box to cut a country to, like Russia at the Urals |
+| `imagery.detailLevel` | `7` = 125 m per pixel, `6` = 250 m, `5` = 500 m, inside the regions. Each step down makes the app much smaller |
+| `places.worldMinPopulation` | Smallest town outside `everySettlement`: `500`, `1000`, `5000` or `15000` people |
 | `places.airports`, `nationalParks` | `true` or `false` |
+| `paths.cache`, `paths.output` | Folders for downloads and for the finished data |
 
 After changing the config, run `npm run data` and then `npm run build`. `npm run dev` and `npm run build` use the same config, so a second dataset can live next to the first: give it its own `paths.output` and set `DATA_CONFIG` for both commands.
 
@@ -82,7 +88,7 @@ After changing the config, run `npm run data` and then `npm run build`. `npm run
 | Imagery, worldwide | NASA Blue Marble with bathymetry, 1 km per pixel | Public domain |
 | Imagery detail, configured regions | Sentinel-2 composite 2021, ESA WorldCover (contains modified Copernicus Sentinel data), 148 m per pixel | CC BY 4.0 |
 | Airports | OurAirports | Public domain |
-| Places | GeoNames: everywhere above 5,000 people; every settlement in Europe (Russia to the Urals, with Turkey and Cyprus) and Argentina | CC BY 4.0 |
+| Places | GeoNames: everywhere above 5,000 people; every settlement in the EU, the Schengen countries, the UK, Chile and Argentina | CC BY 4.0 |
 | National parks | Wikidata | CC0 |
 | Roads, rails, ferries, rivers, lakes | OpenStreetMap, through OpenFreeMap / OpenMapTiles vector tiles | ODbL |
 | Coastline | OpenStreetMap, full detail, from osmdata.openstreetmap.de | ODbL |

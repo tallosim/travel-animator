@@ -1,36 +1,47 @@
 {
-  "paths": { "cache": ".data-cache", "output": "public" },
-
-  "countryGroups": {
-    "Europe": ["AD", "AL", "AT", "AX", "BA", "BE", "BG", "BY", "CH", "CZ", "DE", "DK", "EE", "ES", "FI", "FO", "FR", "GB", "GG", "GI", "GR", "HR", "HU", "IE", "IM", "IS", "IT", "JE", "LI", "LT", "LU", "LV", "MC", "MD", "ME", "MK", "MT", "NL", "NO", "PL", "PT", "RO", "RS", "RU", "SE", "SI", "SJ", "SK", "SM", "UA", "VA", "XK"]
-  },
-
   "regions": [
     {
       "id": "eu",
       "name": "Europe",
-      "countries": ["Europe", "TR", "CY", "GE"],
       "box": [-26, 34, 46, 72],
       "imageryBox": [-25, 34, 45, 72],
-      "coarseBorders": ["AX", "BY", "GE", "RU", "SJ"]
+      "countries": [
+        "AD", "AL", "AT", "AX", "BA", "BE", "BG", "BY", "CH", "CZ", "DE", "DK", "EE", "ES", "FI", "FO",
+        "FR", "GB", "GG", "GI", "GR", "HR", "HU", "IE", "IM", "IS", "IT", "JE", "LI", "LT", "LU", "LV",
+        "MC", "MD", "ME", "MK", "MT", "NL", "NO", "PL", "PT", "RO", "RS", "RU", "SE", "SI", "SJ", "SK",
+        "SM", "UA", "VA", "XK", "TR", "CY", "GE"
+      ],
+      "coarseBorders": ["AX", "BY", "GE", "RU", "SJ"],
+      "network": {
+        "roads": ["motorway", "trunk", "primary", "secondary"],
+        "rail": true,
+        "ferries": true,
+        "rivers": true
+      },
+      "everySettlement": [
+        "AT", "AX", "BE", "BG", "CH", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GB", "GR", "HR",
+        "HU", "IE", "IS", "IT", "LI", "LT", "LU", "LV", "MT", "NL", "NO", "PL", "PT", "RO", "SE", "SI",
+        "SK"
+      ]
     },
     {
       "id": "sa",
       "name": "Chile and Argentina",
+      "box": [-76, -56, -53, -17],
       "countries": ["CL", "AR"],
-      "box": [-76, -56, -53, -17]
+      "network": {
+        "roads": ["motorway", "trunk", "primary", "secondary"],
+        "rail": false,
+        "ferries": false,
+        "rivers": false
+      },
+      "everySettlement": true
     }
   ],
 
   "imagery": { "month": "july", "sentinel": true, "detailLevel": 7 },
 
-  "network": { "roads": ["motorway", "trunk", "primary", "secondary"], "rail": true, "ferries": true },
+  "places": { "worldMinPopulation": 5000, "airports": true, "nationalParks": true },
 
-  "places": {
-    "worldMinPopulation": 5000,
-    "everySettlement": ["Europe", "TR", "CY", "AR"],
-    "limits": { "RU": [19, -90, 60, 90] },
-    "airports": true,
-    "nationalParks": true
-  }
+  "paths": { "cache": ".data-cache", "output": "public" }
 }

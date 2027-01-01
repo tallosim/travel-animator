@@ -30,7 +30,7 @@ function simplify(p) {
 
 const squares = new Map();
 let lines = 0;
-for (const { id } of config.regions) for (const t of Object.keys(JSON.parse(readFileSync(`${IN}${id}.index.json`, 'utf8')).want)) {
+for (const { id, network } of config.regions) if (network.rivers) for (const t of Object.keys(JSON.parse(readFileSync(`${IN}${id}.index.json`, 'utf8')).want)) {
   const [x, y] = t.split('_').map(Number);
   for (const l of JSON.parse(gunzipSync(readFileSync(`${IN}${id}_${t}.json.gz`)))) {
     if (l[0] !== RIVER) continue;

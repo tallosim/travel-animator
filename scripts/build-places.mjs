@@ -4,7 +4,10 @@ import { mkdirSync, readFileSync, writeFileSync, copyFileSync, existsSync, rmSyn
 import { CACHE, OUTPUT, ROOT, config } from './config.mjs';
 import { fold } from '../src/data/fold.js';
 
-const OUT = `${OUTPUT}data/`, { places } = config;
+const OUT = `${OUTPUT}data/`, { places, settlements: every } = config;
+// Check first: what is there now stays usable when something still has to be downloaded.
+const missing = [`cities${places.worldMinPopulation}.zip`, ...[...every.keys()].map((cc) => `${cc}.zip`)].filter((f) => !existsSync(`${CACHE}geonames/${f}`));
+if (missing.length) { console.error(`Not downloaded yet: ${missing.join(', ')}. Run "npm run data" to download and build.`); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 mkdirSync(`${OUTPUT}flags`, { recursive: true });
 
@@ -63,8 +66,8 @@ function nearestTown([, , cc, lat, lon]) {
 const words = new Map(); // first two letters -> [folded name from that word on, row]
 let small = 0;
 const per = [];
-for (const cc of places.everySettlement) {
-  const [w, s, e, n] = places.limits[cc] ?? [-181, -91, 181, 91]; // Russia, for example, only up to the Urals
+for (const [cc, limit] of every) {
+  const [w, s, e, n] = limit ?? [-181, -91, 181, 91]; // Russia, for example, only up to the Urals
   const rows = [...settlements(unzip(`${cc}.zip`, `${cc}.txt`), (p) => !core.has(p[0]) && +p[5] > w && +p[5] < e && +p[4] > s && +p[4] < n).values()];
   for (const r of rows) {
     const row = [...r, nearestTown(r)].join('\t');

@@ -27,7 +27,7 @@ describe('search', () => {
   it.each([
     ['Iborfia', 'HU'], ['Gyürüs', 'HU'], ['Tunø By', 'DK'], ['Kivik', 'SE'], ['Jukkasjärvi', 'SE'], ['El Chaltén', 'AR'], ['Purmamarca', 'AR'],
     ['Reine', 'NO'], ['Hallstatt', 'AT'], ['Gimmelwald', 'CH'], ['Giethoorn', 'NL'], ['Oia', 'GR'], ['Monsanto', 'PT'], ['Portmagee', 'IE'], ['Vík í', 'IS'],
-    ['Żabie', 'PL'], ['Ischl', 'AT'], ['Civita di Bagnoregio', 'IT'], ['Rocamadour', 'FR'], ['Theth', 'AL'], ['Uchisar', 'TR'],
+    ['Żabie', 'PL'], ['Ischl', 'AT'], ['Civita di Bagnoregio', 'IT'], ['Rocamadour', 'FR'], ['Portree', 'GB'], ["Villa O'Higgins", 'CL'],
   ])('knows the village %s', async (q, cc) => {
     await loadSmall(q);
     expect(search(q, [], 40).some((p) => p.cc === cc)).toBe(true);

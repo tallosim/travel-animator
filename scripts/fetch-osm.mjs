@@ -14,10 +14,10 @@ import { PbfReader } from 'pbf';
 import { CACHE, PLAN, config, isoOf, outlines, plan } from './config.mjs';
 
 const PARALLEL = 8;
-// SEA: tiles out from the coast that are searched for ferry lines only.
+// needs: which regions use a set. SEA: tiles out from the coast that are searched for ferry lines only.
 const SETS = [
-  { Z: 8, dir: `${CACHE}osm-tiles/`, classes: { motorway: 0, trunk: 1, primary: 2, rail: 3, ferry: 4 }, SEA: 4, mb: 0.064 },
-  ...(config.network.roads.includes('secondary') || config.network.ferries ? [{ Z: 9, dir: `${CACHE}osm-fine/`, classes: { secondary: 5, river: 6 }, SEA: 0, mb: 0.07 }] : []),
+  { Z: 8, dir: `${CACHE}osm-tiles/`, classes: { motorway: 0, trunk: 1, primary: 2, rail: 3, ferry: 4 }, SEA: 4, mb: 0.064, needs: (n) => n.roads.length || n.rail || n.ferries },
+  { Z: 9, dir: `${CACHE}osm-fine/`, classes: { secondary: 5, river: 6 }, SEA: 0, mb: 0.07, needs: (n) => n.roads.includes('secondary') || n.rivers },
 ]; // build-network.mjs and build-rivers.mjs rely on the class numbers
 for (const s of SETS) mkdirSync(s.dir, { recursive: true });
 
@@ -69,7 +69,7 @@ function extract(buf, classes, ferryOnly) {
 // <region>.index.json remembers which tiles the region needs now (want) and what was kept of each
 // downloaded one (have): 0 = everything, 1 = ferry lines only.
 const indexes = {};
-const jobs = SETS.flatMap(({ Z, dir, classes, SEA, mb }) => config.regions.flatMap((r) => {
+const jobs = SETS.flatMap(({ Z, dir, classes, SEA, mb, needs }) => config.regions.filter((r) => needs(r.network)).flatMap((r) => {
   const land = tilesFor(r, 2 ** Z), all = new Map(land.map((t) => [t, false]));
   for (const t of land) {
     const [x, y] = t.split('_').map(Number);

@@ -234,15 +234,15 @@ function encode(g, edges) {
   return { buf: Uint8Array.from(bytes), nodes: ids.size };
 }
 
-const { roads, rail, ferries } = config.network, ROAD_CLASS = { 0: 'motorway', 1: 'trunk', 2: 'primary', [SECONDARY]: 'secondary' };
-const wanted = (c, ferryOnly) => (c === FERRY ? ferries : !ferryOnly && (c === 3 ? rail : roads.includes(ROAD_CLASS[c])));
-const kinds = [...(roads.length || ferries ? ['road'] : []), ...(rail ? ['rail'] : [])];
+const ROAD_CLASS = { 0: 'motorway', 1: 'trunk', 2: 'primary', [SECONDARY]: 'secondary' };
+const wanted = ({ roads, rail, ferries }, c, ferryOnly) => (c === FERRY ? ferries : !ferryOnly && (c === 3 ? rail : roads.includes(ROAD_CLASS[c])));
+const kinds = ({ roads, rail, ferries }) => [...(roads.length || ferries ? ['road'] : []), ...(rail ? ['rail'] : [])];
 if (process.argv[2]) graph(...process.argv[2].split(':'));
 else {
-  const jobs = config.regions.flatMap(({ id }) => kinds.map((k) => [id, k])), keep = new Set(jobs.map(([id, k]) => `${id}-${k}.bin`));
+  const jobs = config.regions.flatMap(({ id, network }) => kinds(network).map((k) => [id, k])), keep = new Set(jobs.map(([id, k]) => `${id}-${k}.bin`));
   for (const f of readdirSync(OUT)) if (/-(road|rail)\.bin$/.test(f) && !keep.has(f)) rmSync(OUT + f);
   // The app reads from this file which regions have mapped routes.
-  writeFileSync(`${OUT}coverage.json`, JSON.stringify({ regions: config.regions.map(({ id, name, box }) => ({ id, name, box, road: kinds.includes('road'), rail: kinds.includes('rail') })) }));
+  writeFileSync(`${OUT}coverage.json`, JSON.stringify({ regions: config.regions.map(({ id, name, box, network }) => ({ id, name, box, road: kinds(network).includes('road'), rail: kinds(network).includes('rail') })) }));
   await Promise.all(jobs.map((j) => new Promise((ok, no) => spawn(process.execPath, [fileURLToPath(import.meta.url), j.join(':')], { stdio: 'inherit' }).on('exit', (c) => (c ? no(new Error(`${j.join('-')} failed`)) : ok())))));
 }
 
@@ -259,13 +259,13 @@ function secondary(region, x, y) {
 }
 
 function graph(region, kind) {
-  const t0 = Date.now(), g = new Graph(), { want } = JSON.parse(readFileSync(`${IN}${region}.index.json`, 'utf8'));
+  const t0 = Date.now(), g = new Graph(), { network } = config.regions.find((r) => r.id === region), { want } = JSON.parse(readFileSync(`${IN}${region}.index.json`, 'utf8'));
   for (const t of Object.keys(want).sort((a, b) => (`${region}_${a}.` < `${region}_${b}.` ? -1 : 1))) {
     const file = `${IN}${region}_${t}.json.gz`;
     if (!existsSync(file)) continue;
     const [x, y] = t.split('_').map(Number);
-    const lines = read(file).filter((l) => (kind === 'rail') === (l[0] === 3) && wanted(l[0], want[t] === 1));
-    if (kind === 'road' && roads.includes('secondary')) lines.push(...secondary(region, x, y));
+    const lines = read(file).filter((l) => (kind === 'rail') === (l[0] === 3) && wanted(network, l[0], want[t] === 1));
+    if (kind === 'road' && network.roads.includes('secondary')) lines.push(...secondary(region, x, y));
     if (lines.length) addTile(g, lines, x * EXT, y * EXT);
   }
   const bridged = bridge(g);

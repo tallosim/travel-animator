@@ -22,23 +22,49 @@ let raw;
 try { raw = JSON.parse(readFileSync(CONFIG_FILE, 'utf8')); } catch (err) { stop([err.code === 'ENOENT' ? 'the file does not exist' : err.message]); }
 function stop(list) { console.error(`Problem in ${CONFIG_FILE}:\n${list.map((p) => `  - ${p}`).join('\n')}`); process.exit(2); }
 
-known(raw, ['paths', 'countryGroups', 'regions', 'imagery', 'network', 'places'], 'the file');
-const groups = raw.countryGroups ?? {};
-/** Country codes and group names -> a list of codes. */
-function countries(list, where) {
-  if (!need(Array.isArray(list), `${where} must be a list`)) return [];
-  return [...new Set(list.flatMap((c) => groups[c] ?? (need(/^[A-Z]{2}$/.test(c), `${where}: "${c}" is neither a two-letter country code nor one of the countryGroups`) ? [c] : [])))];
+// Settings of the older layout, which had one network and one list of settlements for all regions.
+for (const [old, now] of Object.entries({ countryGroups: 'list the countries in each region', network: 'set it in each region, as regions[].network' }))
+  need(!(old in raw), `"${old}" is no longer used: ${now}`);
+for (const [old, now] of Object.entries({ everySettlement: 'regions[].everySettlement', limits: 'regions[].limits' }))
+  need(!(old in (raw.places ?? {})), `"places.${old}" has moved into the regions: use ${now}`);
+if (problems.length) stop(problems);
+
+known(raw, ['paths', 'regions', 'imagery', 'places'], 'the file');
+/** A list of country codes, which must all be among `of` if that is given. */
+function countries(list, where, of) {
+  if (!need(Array.isArray(list), `${where} must be a list of country codes`)) return [];
+  return [...new Set(list)].filter((c) => need(/^[A-Z]{2}$/.test(c), `${where}: ${JSON.stringify(c)} is not a two-letter country code`) && need(!of || of.includes(c), `${where}: ${c} is not one of the region's countries`));
+}
+/** true = all of the region's countries, false = none, a list = only these, { except: list } = all but these. */
+function settlements(v, where, of) {
+  if (typeof v === 'boolean') return v ? of : [];
+  if (Array.isArray(v)) return countries(v, where, of);
+  if (!need(typeof v === 'object' && v && Object.keys(v).join() === 'except', `${where} must be true, false, a list of countries or { "except": [countries] }`)) return [];
+  const not = countries(v.except, `${where}.except`, of);
+  return of.filter((c) => !not.includes(c));
+}
+function networkOf(v, where) {
+  known(v, ['roads', 'rail', 'ferries', 'rivers'], where);
+  const n = { roads: ROADS, rail: true, ferries: true, rivers: true, ...v };
+  if (need(Array.isArray(n.roads), `${where}.roads must be a list`)) n.roads.forEach((c) => oneOf(c, ROADS, `${where}.roads`));
+  for (const k of ['rail', 'ferries', 'rivers']) need(typeof n[k] === 'boolean', `${where}.${k} must be true or false`);
+  return n;
 }
 
 const regions = (raw.regions ?? []).map((r, i) => {
   const where = `regions[${i}]`;
-  known(r, ['id', 'name', 'countries', 'box', 'imageryBox', 'coarseBorders'], where);
+  known(r, ['id', 'name', 'box', 'imageryBox', 'countries', 'coarseBorders', 'network', 'everySettlement', 'limits'], where);
   need(/^[a-z][a-z0-9]*$/.test(r.id ?? ''), `${where}.id must be lower-case letters or digits`);
   need(typeof r.name === 'string' && r.name, `${where}.name is missing`);
   need(isBox(r.box), `${where}.box must be [west, south, east, north] in degrees`);
   if (r.imageryBox) need(isBox(r.imageryBox), `${where}.imageryBox must be [west, south, east, north] in degrees`);
-  const all = countries(r.countries, `${where}.countries`), coarse = new Set(countries(r.coarseBorders ?? [], `${where}.coarseBorders`));
-  return { id: r.id, name: r.name, box: r.box, imageryBox: r.imageryBox ?? r.box, countries: new Set(all), exactBorders: all.filter((c) => !coarse.has(c)) };
+  const all = countries(r.countries, `${where}.countries`), coarse = new Set(countries(r.coarseBorders ?? [], `${where}.coarseBorders`, all)), limits = r.limits ?? {};
+  countries(Object.keys(limits), `${where}.limits`, all);
+  for (const [cc, b] of Object.entries(limits)) need(isBox(b), `${where}.limits.${cc} must be [west, south, east, north] in degrees`);
+  return {
+    id: r.id, name: r.name, box: r.box, imageryBox: r.imageryBox ?? r.box, countries: new Set(all), exactBorders: all.filter((c) => !coarse.has(c)),
+    network: networkOf(r.network, `${where}.network`), everySettlement: settlements(r.everySettlement ?? false, `${where}.everySettlement`, all), limits,
+  };
 });
 need(new Set(regions.map((r) => r.id)).size === regions.length, 'two regions have the same id');
 
@@ -48,19 +74,17 @@ oneOf(imagery.month, MONTHS, 'imagery.month');
 oneOf(imagery.detailLevel, [5, 6, 7], 'imagery.detailLevel');
 need(typeof imagery.sentinel === 'boolean', 'imagery.sentinel must be true or false');
 
-const network = { roads: ROADS, rail: true, ferries: true, ...raw.network };
-known(raw.network, ['roads', 'rail', 'ferries'], 'network');
-if (need(Array.isArray(network.roads), 'network.roads must be a list')) network.roads.forEach((c) => oneOf(c, ROADS, 'network.roads'));
-
-const places = { worldMinPopulation: 5000, everySettlement: [], limits: {}, airports: true, nationalParks: true, ...raw.places };
-known(raw.places, ['worldMinPopulation', 'everySettlement', 'limits', 'airports', 'nationalParks'], 'places');
+const places = { worldMinPopulation: 5000, airports: true, nationalParks: true, ...raw.places };
+known(raw.places, ['worldMinPopulation', 'airports', 'nationalParks'], 'places');
 oneOf(places.worldMinPopulation, [500, 1000, 5000, 15000], 'places.worldMinPopulation');
-places.everySettlement = countries(places.everySettlement, 'places.everySettlement');
-for (const [cc, b] of Object.entries(places.limits)) need(isBox(b), `places.limits.${cc} must be [west, south, east, north] in degrees`);
+for (const k of ['airports', 'nationalParks']) need(typeof places[k] === 'boolean', `places.${k} must be true or false`);
 if (problems.length) stop(problems);
 
 const dir = (p) => `${resolve(ROOT, p)}/`;
-export const config = { regions, imagery: { ...imagery, monthNumber: String(MONTHS.indexOf(imagery.month) + 1).padStart(2, '0') }, network, places };
+/** Countries with every settlement -> the box they are cut to, if any. A country in two regions counts once. */
+const everySettlement = new Map();
+for (const r of regions) for (const cc of r.everySettlement) if (!everySettlement.has(cc)) everySettlement.set(cc, r.limits[cc]);
+export const config = { regions, settlements: everySettlement, imagery: { ...imagery, monthNumber: String(MONTHS.indexOf(imagery.month) + 1).padStart(2, '0') }, places };
 export const CACHE = dir(raw.paths?.cache ?? '.data-cache');
 export const OUTPUT = dir(raw.paths?.output ?? 'public');
 /** With DATA_PLAN set, the download scripts only say what they would do. */
