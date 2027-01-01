@@ -38,7 +38,10 @@ export interface Look {
   /** Seconds spent at each stop. */
   hold: number;
   units: 'km' | 'mi';
+  /** Colour of the route, as #rrggbb. */
   color: string;
+  /** Colour of highlighted countries. */
+  countryColor: string;
   vehicleSize: number;
   /** 'blue': brightened for the map; 'satellite': as in the source images. */
   water: 'blue' | 'satellite';

@@ -131,7 +131,7 @@ export class TripRenderer {
       return this.outline(cc, (stop ?? stays[0]).at, shapes.get(cc), stop ? 4096 : 2048);
     }).filter((o) => o !== null) : [];
     this.globe.setWater(look.water);
-    const raw = new THREE.Color(look.color).getStyle();
+    const raw = new THREE.Color(look.countryColor).getStyle();
     this.globe.tint.setStyle(raw, THREE.LinearSRGBColorSpace);
     this.vehicles.forEach((v) => v.root.removeFromParent());
     this.vehicles.clear();
@@ -189,7 +189,7 @@ export class TripRenderer {
       }
       return pts;
     });
-    const ribbon = new Ribbon(lines, { color: this.look.color });
+    const ribbon = new Ribbon(lines, { color: this.look.countryColor });
     ribbon.mesh.renderOrder = 10;
     ribbon.mesh.visible = false;
     this.world.add(ribbon.mesh);

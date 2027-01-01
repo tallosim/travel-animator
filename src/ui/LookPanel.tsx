@@ -15,6 +15,14 @@ export function LookPanel({ look, tripName, onChange, onShowOpening }: Props) {
   const toggle = (label: string, key: 'highlight' | 'countryNames' | 'counter' | 'summary') => (
     <label className="check"><input type="checkbox" checked={look[key]} onChange={(e) => onChange({ [key]: e.target.checked })} /><span>{label}</span></label>
   );
+  const colors = (label: string, key: 'color' | 'countryColor') => (
+    <fieldset><legend>{label}</legend>
+      <div className="colors" role="group" aria-label={label}>
+        {COLORS.map((c) => <button key={c} style={{ background: c }} aria-label={`${label} ${c}`} aria-pressed={look[key] === c} onClick={() => onChange({ [key]: c })} />)}
+        <input type="color" aria-label={`Pick another ${label.toLowerCase()}`} value={look[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
+      </div>
+    </fieldset>
+  );
   return (
     <div className="look">
       <fieldset><legend>Opening</legend>
@@ -30,12 +38,8 @@ export function LookPanel({ look, tripName, onChange, onShowOpening }: Props) {
           {SHAPES.map((s) => <button key={s.id} role="radio" aria-checked={look.aspect === s.id} onClick={() => onChange({ aspect: s.id })}><i style={{ width: s.w, height: s.h }} />{s.label}<small>{s.id}</small></button>)}
         </div>
       </fieldset>
-      <fieldset><legend>Route colour</legend>
-        <div className="colors">
-          {COLORS.map((c) => <button key={c} style={{ background: c }} aria-label={`Colour ${c}`} aria-pressed={look.color === c} onClick={() => onChange({ color: c })} />)}
-          <input type="color" aria-label="Pick another colour" value={look.color} onChange={(e) => onChange({ color: e.target.value })} />
-        </div>
-      </fieldset>
+      {colors('Route colour', 'color')}
+      {look.highlight && colors('Country colour', 'countryColor')}
       <fieldset><legend>Water</legend>
         <div className="seg" role="radiogroup" aria-label="Water colour">{([['blue', 'Bright blue'], ['satellite', 'Satellite']] as const).map(([id, name]) => <button key={id} role="radio" aria-checked={look.water === id} onClick={() => onChange({ water: id })}>{name}</button>)}</div>
       </fieldset>

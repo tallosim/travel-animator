@@ -7,7 +7,7 @@ const ASPECTS: Aspect[] = ['16:9', '1:1', '4:5', '9:16'];
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 export const DEFAULT_LOOK: Look = {
-  aspect: '1:1', speed: 1, hold: 0.7, units: 'km', color: '#2f86ff', vehicleSize: 1,
+  aspect: '1:1', speed: 1, hold: 0.7, units: 'km', color: '#2f86ff', countryColor: '#2f86ff', vehicleSize: 1,
   water: 'blue', opening: true, title: '', subtitle: '', openingTime: 2.8, highlight: true, countryNames: true, counter: true, summary: true,
 };
 export const NEW_TRIP = 'New trip';
@@ -46,6 +46,7 @@ export function readStops(x: unknown): Stop[] {
     return [{ id: uid(), place, mode: MODES.includes(s.mode as Mode) ? (s.mode as Mode) : 'car', ...(str(s.label) && { label: str(s.label) }), ...(s.via === true && { via: true }) }];
   });
 }
+const hex = (x: unknown, or: string) => (/^#[0-9a-f]{6}$/i.test(str(x)) ? str(x) : or);
 export function readTrip(x: unknown): Trip | null {
   if (!isObj(x) || !Array.isArray(x.stops)) return null;
   const l = isObj(x.look) ? x.look : {}, d = DEFAULT_LOOK;
@@ -54,7 +55,9 @@ export function readTrip(x: unknown): Trip | null {
     id: str(x.id, 40) || uid(), name: str(x.name) || 'Untitled trip', updated: num(x.updated, 0, 1e14, Date.now()), stops,
     look: {
       aspect: ASPECTS.includes(l.aspect as Aspect) ? (l.aspect as Aspect) : d.aspect, speed: num(l.speed, 0.25, 4, d.speed), hold: num(l.hold, 0, 10, d.hold),
-      units: l.units === 'mi' ? 'mi' : 'km', color: /^#[0-9a-f]{6}$/i.test(str(l.color)) ? str(l.color) : d.color, vehicleSize: num(l.vehicleSize, 0.4, 2.5, d.vehicleSize),
+      units: l.units === 'mi' ? 'mi' : 'km', color: hex(l.color, d.color),
+      // Trips from before the two could differ keep the look they had.
+      countryColor: hex(l.countryColor, hex(l.color, d.countryColor)), vehicleSize: num(l.vehicleSize, 0.4, 2.5, d.vehicleSize),
       water: l.water === 'satellite' ? 'satellite' : 'blue', opening: bool(l.opening, d.opening), title: str(l.title, 80), subtitle: str(l.subtitle), openingTime: num(l.openingTime, 1, 10, d.openingTime), highlight: bool(l.highlight, d.highlight), countryNames: bool(l.countryNames, d.countryNames), counter: bool(l.counter, d.counter), summary: bool(l.summary, d.summary),
     },
   };

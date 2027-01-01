@@ -137,6 +137,19 @@ describe('trip files', () => {
   });
 });
 
+describe('route and country colours', () => {
+  const read = (look: object) => { const { color, countryColor } = fromFile(JSON.stringify({ app: 'travel-animator', trips: [{ name: 'X', stops: [], look }] })).trips[0].look; return [color, countryColor]; };
+  it('are the same blue to begin with, and kept apart', () => {
+    expect(DEFAULT_LOOK.countryColor).toBe(DEFAULT_LOOK.color);
+    expect(read({})).toEqual([DEFAULT_LOOK.color, DEFAULT_LOOK.color]);
+    expect(read({ color: '#ff5a5f', countryColor: '#2fc98a' })).toEqual(['#ff5a5f', '#2fc98a']);
+  });
+  it('stay as they were in trips that only have one colour', () => {
+    expect(read({ color: '#ff5a5f' })).toEqual(['#ff5a5f', '#ff5a5f']);
+    expect(read({ color: '#ff5a5f', countryColor: 'red' })).toEqual(['#ff5a5f', '#ff5a5f']);
+  });
+});
+
 describe('country shapes', () => {
   it.each(['DK', 'HU', 'AT', 'CL', 'AR', 'US', 'CN'])('%s holds its capital and only lines on land', async (cc) => {
     const { loadShape, inRing } = await import('../src/data/places');
