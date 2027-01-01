@@ -1,6 +1,7 @@
 /**
  * Water of OpenStreetMap, which shoreline.mjs turns into the coast of the map:
- *  - the sea in full detail, one large file from osmdata.openstreetmap.de (914 MB)
+ *  - the sea, one file from osmdata.openstreetmap.de: in full detail for regions (914 MB), otherwise
+ *    simplified (24 MB)
  *  - lakes and wide rivers from OpenFreeMap vector tiles: zoom 5 for the whole world, zoom 9 for
  *    the configured regions
  */
@@ -11,9 +12,9 @@ import { gzipSync } from 'node:zlib';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { VectorTile, classifyRings } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { CACHE, detailBoxes, plan } from './config.mjs';
+import { CACHE, SEA, detailBoxes, plan } from './config.mjs';
 
-const OUT = `${CACHE}inland/`, SEA = `${CACHE}ocean/water-polygons-split-4326.zip`;
+const OUT = `${CACHE}inland/`;
 mkdirSync(OUT, { recursive: true });
 mkdirSync(`${CACHE}ocean`, { recursive: true });
 const tx = (lon, n) => Math.floor(((lon + 180) / 360) * n);
@@ -26,13 +27,13 @@ for (const [w, s, e, n] of detailBoxes)
   for (let x = tx(w, 512); x <= tx(e, 512); x++) for (let y = ty(n, 512); y <= ty(s, 512); y++) jobs.push([9, x, y]);
 
 const todo = [...new Map(jobs.map((j) => [j.join('_'), j])).values()].map((j) => ({ j, file: `${OUT}${j.join('_')}.json.gz` })).filter((t) => !existsSync(t.file));
-plan('coastline (1 file) and lakes', jobs.length + 1, todo.length + (existsSync(SEA) ? 0 : 1), todo.length * 0.076 + (existsSync(SEA) ? 0 : 914));
+plan('coastline (1 file) and lakes', jobs.length + 1, todo.length + (existsSync(SEA.zip) ? 0 : 1), todo.length * 0.076 + (existsSync(SEA.zip) ? 0 : SEA.mb));
 const sea = (async () => {
-  if (existsSync(SEA)) return;
-  const res = await fetch('https://osmdata.openstreetmap.de/download/water-polygons-split-4326.zip', { headers: { 'User-Agent': 'travel-animator-setup/1.0' } });
+  if (existsSync(SEA.zip)) return;
+  const res = await fetch(SEA.url, { headers: { 'User-Agent': 'travel-animator-setup/1.0' } });
   if (!res.ok) throw new Error(`sea: HTTP ${res.status}`);
-  await pipeline(Readable.fromWeb(res.body), createWriteStream(`${SEA}.part`));
-  renameSync(`${SEA}.part`, SEA);
+  await pipeline(Readable.fromWeb(res.body), createWriteStream(`${SEA.zip}.part`));
+  renameSync(`${SEA.zip}.part`, SEA.zip);
   console.log('sea done');
 })();
 function water(buf) {

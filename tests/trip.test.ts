@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { countries, countryAt, loadPlaces, loadSmall, parseCoords, search, stopName } from '../src/data/places';
 import { angle, km, slerp, toLonLat, toVec, type LonLat } from '../src/engine/geo';
+import { REGIONS, file } from './data';
 import { buildLegs, type Leg } from '../src/engine/routes';
 import { sameMoment } from '../src/engine/moment';
 import { buildTimeline, spread } from '../src/engine/timeline';
@@ -13,19 +13,19 @@ import { insert, moveTo, nudge, passes, paste, range } from '../src/stops';
 import type { Mode, Stop } from '../src/types';
 
 beforeAll(async () => {
-  vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(new URL(`../public/${url.replace(/^\/+/, '')}`, import.meta.url))));
-  source.alpha = async (key) => new Uint8Array(await sharp(readFileSync(new URL(`../public/earth/${key}.webp`, import.meta.url))).extractChannel(3).raw().toBuffer());
+  vi.stubGlobal('fetch', async (url: string) => new Response(file(url)));
+  source.alpha = async (key) => new Uint8Array(await sharp(file(`earth/${key}.webp`)).extractChannel(3).raw().toBuffer());
   await loadPlaces();
 });
 const stop = (q: string, mode: Mode, more: Partial<Stop> = {}): Stop => ({ id: uid(), mode, place: search(q, [], 1)[0], ...more });
 
 describe('search', () => {
-  it.each([['Budapest', 'HU'], ['CPH', 'DK'], ['Bécs', 'AT'], ['Wien', 'AT'], ['aarhus', 'DK'], ['Ærøskøbing', 'DK'], ['Fonyód', 'HU'], ['Valparaíso', 'CL'], ['San Carlos de Bariloche', 'AR'], ['Győr', 'HU'], ['Portland, Maine', 'US']])('%s', async (q, cc) => {
+  it.each([['Budapest', 'HU'], ['CPH', 'DK'], ['Bécs', 'AT'], ['Wien', 'AT'], ['aarhus', 'DK'], ['Fonyód', 'HU'], ['Valparaíso', 'CL'], ['San Carlos de Bariloche', 'AR'], ['Győr', 'HU'], ['Portland, Maine', 'US']])('%s', async (q, cc) => {
     await loadSmall(q);
     expect(search(q, [], 1)[0]?.cc).toBe(cc);
   });
-  it.each([
-    ['Iborfia', 'HU'], ['Gyürüs', 'HU'], ['Tunø By', 'DK'], ['Kivik', 'SE'], ['Jukkasjärvi', 'SE'], ['El Chaltén', 'AR'], ['Purmamarca', 'AR'],
+  it.skipIf(!REGIONS).each([
+    ['Ærøskøbing', 'DK'], ['Iborfia', 'HU'], ['Gyürüs', 'HU'], ['Tunø By', 'DK'], ['Kivik', 'SE'], ['Jukkasjärvi', 'SE'], ['El Chaltén', 'AR'], ['Purmamarca', 'AR'],
     ['Reine', 'NO'], ['Hallstatt', 'AT'], ['Gimmelwald', 'CH'], ['Giethoorn', 'NL'], ['Oia', 'GR'], ['Monsanto', 'PT'], ['Portmagee', 'IE'], ['Vík í', 'IS'],
     ['Żabie', 'PL'], ['Ischl', 'AT'], ['Civita di Bagnoregio', 'IT'], ['Rocamadour', 'FR'], ['Portree', 'GB'], ["Villa O'Higgins", 'CL'],
   ])('knows the village %s', async (q, cc) => {
@@ -159,15 +159,16 @@ describe('route and country colours', () => {
 });
 
 describe('country shapes', () => {
-  it.each(['DK', 'HU', 'AT', 'CL', 'AR', 'US', 'CN'])('%s holds its capital and only lines on land', async (cc) => {
+  it.each(['DK', 'HU', 'AT', 'CL', 'AR', 'US', 'CN'])('%s holds a city well inside it and only lines on land', async (cc) => {
     const { loadShape, inRing } = await import('../src/data/places');
-    const capital = { DK: [12.57, 55.68], HU: [19.04, 47.5], AT: [16.37, 48.21], CL: [-70.65, -33.45], AR: [-58.4, -34.61], US: [-77.04, 38.9], CN: [116.4, 39.9] }[cc]!;
+    const inside = { DK: [9.4, 56.45], HU: [19.04, 47.5], AT: [16.37, 48.21], CL: [-70.65, -33.45], AR: [-58.4, -34.61], US: [-77.04, 38.9], CN: [116.4, 39.9] }[cc]!;
     const s = await loadShape(cc);
-    expect(s.areas.some((a) => inRing(capital[0], capital[1], a.r[0]))).toBe(true);
+    expect(s.areas.some((a) => inRing(inside[0], inside[1], a.r[0]))).toBe(true);
     const border = s.areas.flatMap((a) => a.l).reduce((t, l) => { for (let i = 2; i < l.length; i += 2) t += km([l[i - 2], l[i - 1]], [l[i], l[i + 1]]); return t; }, 0);
     // Denmark borders on land over 67 km, Hungary over about 2,200 km.
     const [lo, hi] = { DK: [40, 130], HU: [1900, 2700], AT: [2200, 3100], CL: [5500, 11000], AR: [8000, 15000], US: [7000, 16000], CN: [17000, 32000] }[cc]!;
-    expect(border).toBeGreaterThan(lo);
+    // Without regions the outlines are coarser, which makes winding borders shorter.
+    expect(border).toBeGreaterThan(REGIONS ? lo : lo * 0.75);
     expect(border).toBeLessThan(hi);
   });
 });
@@ -230,7 +231,7 @@ describe('several stops at once', () => {
   });
 });
 
-describe('driving to places off the main roads', () => {
+describe.skipIf(!REGIONS)('driving to places off the main roads', () => {
   const at = (name: string, lon: number, lat: number, mode: Mode = 'car'): Stop => ({ id: uid(), mode, place: { name, cc: '', lat, lon, kind: 'city' } });
 /** Longest stretch without land underneath, in km. */
   const swim = (l: Leg) => { const p = l.ground.map((v) => toLonLat(v)); let run = 0, max = 0; for (let i = 1; i < p.length; i++) { run = countryAt(...p[i]) ? 0 : run + km(p[i - 1], p[i]); max = Math.max(max, run); } return max; };
@@ -292,7 +293,7 @@ describe('the preview after a change', () => {
   });
 });
 
-describe('boat trips on inland waters', () => {
+describe.skipIf(!REGIONS)('boat trips on inland waters', () => {
   it.each<[string, LonLat, LonLat, number, number, LonLat[]]>([
     // The Telemark canal is 105 km long and goes by Ulefoss, Lunde and Kviteseid.
     ['Skien - Dalen', [9.609, 59.2096], [8.0049, 59.445], 95, 118, [[9.266, 59.282], [9.1, 59.3], [8.49, 59.4]]],
@@ -345,7 +346,7 @@ describe('the opening title', () => {
 
 describe('countries on the way', () => {
   const visit = async (...stops: Stop[]) => { const legs = await buildLegs(stops); return { legs, tl: buildTimeline(stops, legs, DEFAULT_LOOK) }; };
-  it.each<[string, string, Mode, string]>([
+  it.skipIf(!REGIONS).each<[string, string, Mode, string]>([
     ['Copenhagen', 'Vienna', 'car', 'DK DE* CZ* AT'],
     ['Aarhus', 'Salzburg', 'car', 'DK DE* AT'],
     ['Copenhagen', 'Lisbon', 'car', 'DK DE* NL* BE* FR* ES* PT'],

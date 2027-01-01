@@ -7,5 +7,5 @@ dist
 .claude/.cc-writes
 .env
 
-# Map and place data: generated from data.config.json with `npm run data`
+# Map and place data: generated from a file in configs/ with `npm run data`
 /public

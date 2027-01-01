@@ -5,9 +5,11 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { CACHE, detailBoxes } from './config.mjs';
+import { CACHE, SEA, detailBoxes } from './config.mjs';
 
-const DIR = `${CACHE}ocean/`, SHP = `${DIR}water_polygons.shp`;
+const DIR = `${CACHE}ocean/`, SHP = `${DIR}${SEA.mercator ? 'simplified_' : ''}water_polygons.shp`;
+// The simplified file is in metres of the Mercator projection.
+const M = 180 / 20037508.342789244, lonOf = (x) => (SEA.mercator ? x * M : x), latOf = (y) => (SEA.mercator ? (Math.atan(Math.sinh((y * M * Math.PI) / 180)) * 180) / Math.PI : y);
 export const CELL = { fine: 180 / 64, world: 180 / 16 }; // degrees
 const DETAIL = detailBoxes.map(([w, s, e, n]) => [w - 0.1, s - 0.1, e + 0.1, n + 0.1]), TOL = { fine: 0.00022, world: 0.0011 }, WORKERS = 8;
 
@@ -40,8 +42,8 @@ function part(me) {
       const b = Buffer.alloc(bytes);
       readSync(fd, b, 0, bytes, at + 8);
       if (b.readInt32LE(0) === 5) {
-        const [w, s, e, n] = [4, 12, 20, 28].map((o) => b.readDoubleLE(o)), parts = b.readInt32LE(36), points = b.readInt32LE(40), base = 44 + parts * 4;
-        const rings = Array.from({ length: parts }, (_, i) => { const a = b.readInt32LE(44 + i * 4), z = i + 1 < parts ? b.readInt32LE(48 + i * 4) : points, r = new Float64Array((z - a) * 2); for (let k = 0; k < r.length; k++) r[k] = b.readDoubleLE(base + a * 16 + k * 8); return r; });
+        const [w, s, e, n] = [4, 12, 20, 28].map((o, i) => (i % 2 ? latOf : lonOf)(b.readDoubleLE(o))), parts = b.readInt32LE(36), points = b.readInt32LE(40), base = 44 + parts * 4;
+        const rings = Array.from({ length: parts }, (_, i) => { const a = b.readInt32LE(44 + i * 4), z = i + 1 < parts ? b.readInt32LE(48 + i * 4) : points, r = new Float64Array((z - a) * 2); for (let k = 0; k < r.length; k++) r[k] = (k % 2 ? latOf : lonOf)(b.readDoubleLE(base + a * 16 + k * 8)); return r; });
         for (const set of ['fine', 'world']) {
           if (set === 'fine' && !DETAIL.some(([dw, ds, de, dn]) => w < de && e > dw && s < dn && n > ds)) continue;
           const kx = Math.cos((((s + n) / 2) * Math.PI) / 180), coded = rings.map((r) => simplify(r, TOL[set], kx)).filter((r) => r.length >= 8);
@@ -65,7 +67,7 @@ const main = process.argv[1] === fileURLToPath(import.meta.url); // not when sho
 if (main && process.argv[2]) part(Number(process.argv[2]));
 else if (main) {
   const t0 = Date.now();
-  if (!existsSync(SHP)) execFileSync('unzip', ['-joq', `${DIR}water-polygons-split-4326.zip`, '*water_polygons.shp', '-d', DIR]);
+  if (!existsSync(SHP)) execFileSync('unzip', ['-joq', SEA.zip, '*water_polygons.shp', '-d', DIR]);
   for (const set of ['fine', 'world']) { rmSync(DIR + set, { recursive: true, force: true }); mkdirSync(DIR + set, { recursive: true }); }
   await Promise.all(Array.from({ length: WORKERS }, (_, i) => new Promise((ok, no) => spawn(process.execPath, [fileURLToPath(import.meta.url), String(i)], { stdio: ['ignore', 'inherit', 'inherit'] }).on('exit', (c) => (c ? no(new Error('failed')) : ok())))));
   rmSync(SHP);

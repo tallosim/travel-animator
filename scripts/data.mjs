@@ -1,12 +1,12 @@
 /**
- * The one entry point for the map and place data. What gets loaded is set in data.config.json.
+ * The one entry point for the map and place data. What gets loaded is set in a file of configs/.
  *
  *   node scripts/data.mjs            download what is missing, then build
  *   node scripts/data.mjs plan       show what the config asks for and what is missing
  *   node scripts/data.mjs fetch      only download
  *   node scripts/data.mjs build      only build, from what is downloaded
  *
- *   --config <file>     use another config file
+ *   --config <file>     use this config file instead of DATA_CONFIG or configs/default.json
  *   --only <a,b>        only these steps, e.g. --only parks,places
  */
 import { spawn } from 'node:child_process';
@@ -32,7 +32,7 @@ const STEPS = [
   { id: 'osm', stage: 'fetch', file: 'fetch-osm', what: 'roads, rails, ferry lines and rivers', needs: ['sources'], when: routes },
   { id: 'water', stage: 'fetch', file: 'fetch-water', what: 'coastline, lakes and rivers', needs: ['osm'] }, // same server as osm
   { id: 'sentinel', stage: 'fetch', file: 'fetch-sentinel', what: 'Sentinel-2 imagery', needs: ['sources'], when: imagery.sentinel && regions.length > 0 },
-  { id: 'borders', stage: 'fetch', file: 'fetch-borders', what: 'country areas, worldwide', needs: [] },
+  { id: 'borders', stage: 'fetch', file: 'fetch-borders', what: 'country areas, worldwide', needs: [], when: regions.length > 0 },
   { id: 'boundaries', stage: 'fetch', file: 'fetch-boundaries', what: 'exact country areas', needs: [], when: regions.some((r) => r.exactBorders.length) },
   { id: 'places', stage: 'build', file: 'build-places', what: 'place search and flags', needs: [] },
   { id: 'network', stage: 'build', file: 'build-network', what: 'routing graphs', needs: [] },
@@ -57,8 +57,8 @@ if (values.help || !stages || unknown.length) {
 const count = (n) => `${n} ${n === 1 ? 'country' : 'countries'}`;
 const describe = ({ name, countries, network: n, everySettlement: e }) => `  ${name}: ${count(countries.size)}; ${[...n.roads, n.rail && 'rail', n.ferries && 'ferries', n.rivers && 'rivers'].filter(Boolean).join(', ') || 'no routes'}; every settlement in ${e.length === countries.size ? 'all' : e.length ? `${e.length} of them` : 'none'}\n`;
 console.log(`Config:   ${CONFIG_FILE}\nRegions:  ${regions.map((r) => r.name).join(', ') || 'none'}
-${regions.map(describe).join('')}Map:      NASA ${imagery.month}${regions.length ? `, detail to ${{ 5: '500 m', 6: '250 m', 7: '125 m' }[imagery.detailLevel]} ${imagery.sentinel ? 'from Sentinel-2' : 'from NASA only'}` : ''}
-Places:   over ${places.worldMinPopulation.toLocaleString('en')} people worldwide; every settlement in ${count(settlements.size)}${places.airports ? '; airports' : ''}${places.nationalParks ? '; national parks' : ''}
+${regions.map(describe).join('')}Map:      NASA ${imagery.month}, ${imagery.worldLevel < 4 ? 2 : 1} km per pixel${regions.length ? `, detail to ${{ 5: '500 m', 6: '250 m', 7: '125 m' }[imagery.detailLevel]} ${imagery.sentinel ? 'from Sentinel-2' : 'from NASA only'}` : ''}
+Places:   over ${places.worldMinPopulation.toLocaleString('en')} people worldwide${settlements.size ? `; every settlement in ${count(settlements.size)}` : ''}${places.airports ? '; airports' : ''}${places.nationalParks ? '; national parks' : ''}
 Cache:    ${CACHE}\nOutput:   ${OUTPUT}\n`);
 
 /** Runs a script with its output prefixed by the step's name. */

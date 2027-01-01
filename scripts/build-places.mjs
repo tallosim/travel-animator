@@ -6,7 +6,7 @@ import { fold } from '../src/data/fold.js';
 
 const OUT = `${OUTPUT}data/`, { places, settlements: every } = config;
 // Check first: what is there now stays usable when something still has to be downloaded.
-const missing = [`cities${places.worldMinPopulation}.zip`, ...[...every.keys()].map((cc) => `${cc}.zip`)].filter((f) => !existsSync(`${CACHE}geonames/${f}`));
+const missing = [`cities${places.worldList}.zip`, ...[...every.keys()].map((cc) => `${cc}.zip`)].filter((f) => !existsSync(`${CACHE}geonames/${f}`));
 if (missing.length) { console.error(`Not downloaded yet: ${missing.join(', ')}. Run "npm run data" to download and build.`); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 mkdirSync(`${OUTPUT}flags`, { recursive: true });
@@ -37,7 +37,9 @@ function settlements(dump, keep = () => true) {
   }
   return out;
 }
-const core = settlements(unzip(`cities${places.worldMinPopulation}.zip`, `cities${places.worldMinPopulation}.txt`));
+// GeoNames' lists also hold smaller capitals and seats of regions (PPLC, PPLA); so does one filtered here.
+const least = places.worldMinPopulation, big = least === places.worldList ? undefined : (p) => +p[14] >= least || p[7] === 'PPLC' || p[7] === 'PPLA';
+const core = settlements(unzip(`cities${places.worldList}.zip`, `cities${places.worldList}.txt`), big);
 const cities = [...core.values()].sort((a, b) => b[5] - a[5]);
 writeFileSync(`${OUT}cities.tsv`, cities.map((c) => c.join('\t')).join('\n'));
 console.log(`cities: ${cities.length}`);

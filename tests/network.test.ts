@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FERRY_COSTS, Network, RAIL_COSTS, ROAD_COSTS } from '../src/data/network';
 import { km, type LonLat } from '../src/engine/geo';
+import { REGIONS, file } from './data';
 
-const load = (f: string) => new Network(readFileSync(new URL(`../public/data/${f}.bin`, import.meta.url)));
+const load = (f: string) => (REGIONS ? new Network(file(`data/${f}.bin`)) : null);
 const length = (p: LonLat[]) => p.slice(1).reduce((s, q, i) => s + km(p[i], q), 0);
 const C: Record<string, LonLat> = {
   budapest: [19.0402, 47.4979], vienna: [16.3738, 48.2082], munich: [11.5755, 48.1374], madrid: [-3.7038, 40.4168],
@@ -15,10 +15,10 @@ const C: Record<string, LonLat> = {
 };
 
 // [from, to, approximate real distance in km]
-const check = (net: Network, costs: typeof ROAD_COSTS, rows: [string, string, number][], slack: number, longestStep = 200) => {
+const check = (net: Network | null, costs: typeof ROAD_COSTS, rows: [string, string, number][], slack: number, longestStep = 200) => {
   for (const [a, b, real] of rows) it(`${a} - ${b} is about ${real} km`, () => {
     const t0 = performance.now();
-    const path = net.route(C[a], C[b], costs, 60);
+    const path = net!.route(C[a], C[b], costs, 60);
     expect(path).not.toBeNull();
     const len = length(path!);
     console.log(`${a}-${b}: ${len.toFixed(0)} km (real ${real}), ${path!.length} pts, ${(performance.now() - t0).toFixed(0)} ms`);
@@ -29,19 +29,19 @@ const check = (net: Network, costs: typeof ROAD_COSTS, rows: [string, string, nu
   });
 };
 
-describe('roads, Europe', () => check(load('eu-road'), ROAD_COSTS, [
+describe.skipIf(!REGIONS)('roads, Europe', () => check(load('eu-road'), ROAD_COSTS, [
   ['budapest', 'vienna', 243], ['budapest', 'fonyod', 150], ['leon', 'madrid', 340], ['budapest', 'schladming', 490], ['budapest', 'munich', 660],
   ['copenhagen', 'aarhus', 310], ['copenhagen', 'hamburg', 345], ['copenhagen', 'stockholm', 655], ['rome', 'athens', 1270], ['madrid', 'istanbul', 3560], ['oslo', 'rome', 2530],
 ], 0.16));
-describe('roads that need a ferry or tunnel', () => check(load('eu-road'), ROAD_COSTS, [
+describe.skipIf(!REGIONS)('roads that need a ferry or tunnel', () => check(load('eu-road'), ROAD_COSTS, [
   ['london', 'paris', 460], ['dublin', 'london', 590], ['rome', 'cagliari', 530],
 ], 0.3, 400));
-describe('roads, Chile and Argentina', () => check(load('sa-road'), ROAD_COSTS, [
+describe.skipIf(!REGIONS)('roads, Chile and Argentina', () => check(load('sa-road'), ROAD_COSTS, [
   ['santiago', 'mendoza', 365], ['santiago', 'temuco', 680], ['mendoza', 'baires', 1050], ['baires', 'bariloche', 1580],
 ], 0.16));
-describe('rail', () => check(load('eu-rail'), RAIL_COSTS, [
+describe.skipIf(!REGIONS)('rail', () => check(load('eu-rail'), RAIL_COSTS, [
   ['budapest', 'vienna', 265], ['hamburg', 'munich', 780], ['paris', 'london', 490], ['copenhagen', 'stockholm', 620], ['madrid', 'paris', 1400],
 ], 0.2));
-describe('ferry lines', () => check(load('eu-road'), FERRY_COSTS, [
+describe.skipIf(!REGIONS)('ferry lines', () => check(load('eu-road'), FERRY_COSTS, [
   ['helsingor', 'helsingborg', 7], ['tallinn', 'helsinki', 85],
 ], 0.6));

@@ -10,9 +10,11 @@ npm run data
 npm run dev
 ```
 
-`npm run data` downloads and prepares the map and place data, which is not part of the repository (see [Map data](#map-data)). It is needed once.
+`npm run data` downloads and prepares the map and place data, which is not part of the repository (see [Map data](#map-data)). It is needed once, and takes a minute and about 120 MB.
 
-`npm run build` writes the finished app to `dist/` (about 500 MB, most of it map imagery). Put that folder on any static host, or try it with `npm run preview`. It needs a web server: opening `index.html` straight from the disk does not work, because browsers block pages from reading files that way.
+This gives you a simple world map: 2 km per pixel, towns above 10,000 people, and straight lines between stops. For real roads, railways and ferries, a sharp map and small villages, choose the [larger data set](#choosing-the-data) for Europe, Chile and Argentina, or make your own.
+
+`npm run build` writes the finished app to `dist/` (about 40 MB, or 550 MB with the larger data set). Put that folder on any static host, or try it with `npm run preview`. It needs a web server: opening `index.html` straight from the disk does not work, because browsers block pages from reading files that way.
 
 ## Make a video
 
@@ -28,7 +30,7 @@ Use Chrome or Edge for exporting. Other browsers work if they can encode the cho
 
 ## What to expect from the routes
 
-- **Car, bus, train**: main roads (motorway, trunk, primary, secondary) and railways in Europe, Chile and Argentina. Europe ends at 46° east and includes Turkey and Cyprus. Elsewhere the leg is a direct line, marked "direct" in the list.
+- **Car, bus, train**: main roads and railways in the [configured regions](#the-config-file). The default has none; `configs/europe-south-america.json` has roads in Europe, Chile and Argentina, and railways in Europe. Its Europe ends at 46° east and includes Turkey and Cyprus. Elsewhere the leg is a direct line, marked "direct" in the list.
 - **Ferry**: a real ferry line if there is one. Otherwise, in the configured regions, the boat finds its own way over lakes, rivers, locks and along the coast, so canal boats and river cruises work too. Long voyages take the shortest way over the sea.
 - **Plane**: great circle. Flying the same pair again fans the lines out to both sides, closer together the more flights there are.
 - **Hike**: a winding line for illustration. There is no trail data.
@@ -39,7 +41,7 @@ One-way streets and timetables are ignored, so distances are close but not exact
 
 ## Map data
 
-The prepared data is in `public/`. What goes into it is set in one file, [`data.config.json`](data.config.json), and one command downloads and builds it:
+The prepared data is in `public/`. A config file in [`configs/`](configs) says what goes into it, and one command downloads and builds it:
 
 ```bash
 npm run data
@@ -52,9 +54,30 @@ npm run data
 | `npm run data:fetch` | Only downloads |
 | `npm run data:build` | Only builds, from what is downloaded |
 
-Add `-- --only parks,places` to run single steps (`node scripts/data.mjs --help` lists them) and `-- --config other.json` to use another file. The config file can also be set as `DATA_CONFIG`, in the environment or in a `.env` file. Everything takes about 9 GB of downloads and ten minutes. Downloads are kept in `.data-cache/`, so a second run only fetches what is new; delete the folder to start over or to get fresh data.
+Add `-- --only parks,places` to run single steps (`node scripts/data.mjs --help` lists them). Downloads are kept in `.data-cache/`, so a second run only fetches what is new; delete the folder to start over or to get fresh data.
 
-### `data.config.json`
+### Choosing the data
+
+| Config file | Contents | Downloads | Finished app |
+|---|---|---|---|
+| [`configs/default.json`](configs/default.json) | World map at 2 km per pixel, towns above 10,000 people, airports, national parks. No regions | 120 MB, one minute | 40 MB |
+| [`configs/europe-south-america.json`](configs/europe-south-america.json) | Also Europe, Chile and Argentina at 125 m per pixel, with routes and villages | 9 GB, ten minutes | 550 MB |
+
+To use another file than the default, put its path in a `.env` file in the project folder:
+
+```bash
+echo "DATA_CONFIG=configs/europe-south-america.json" > .env
+```
+
+Then `npm run data`, `npm run dev`, `npm run build` and `npm test` all use it. `DATA_CONFIG` can also be set in the environment, which wins over `.env`. For a single run of the data scripts, add the path to the command:
+
+```bash
+npm run data -- --config configs/europe-south-america.json
+```
+
+Your own data set is a copy of one of these files under a new name. After changing the config, run `npm run data` and then `npm run build`. Both files write to `public/`, so building one replaces the other; to keep two side by side, give them different `paths.output` folders.
+
+### The config file
 
 `regions` holds everything that is set per area. The rest of the file applies to the whole world.
 
@@ -75,25 +98,24 @@ A network setting that is left out counts as on; `everySettlement` counts as `fa
 | For the whole world | Meaning |
 |---|---|
 | `imagery.month` | NASA image of that month of 2004: `july` is green, `january` has snow in the north |
+| `imagery.worldLevel` | World map: `3` = 2 km per pixel, `4` = 1 km, 0.4 GB more to download. Must be `4` with regions |
 | `imagery.sentinel` | `false` leaves out Sentinel-2: a much smaller download, but only 500 m per pixel |
 | `imagery.detailLevel` | `7` = 125 m per pixel, `6` = 250 m, `5` = 500 m, inside the regions. Each step down makes the app much smaller |
-| `places.worldMinPopulation` | Smallest town outside `everySettlement`: `500`, `1000`, `5000` or `15000` people |
+| `places.worldMinPopulation` | Smallest town outside `everySettlement`, from `500` people. Capitals and regional seats are always included |
 | `places.airports`, `nationalParks` | `true` or `false` |
 | `paths.cache`, `paths.output` | Folders for downloads and for the finished data |
-
-After changing the config, run `npm run data` and then `npm run build`. `npm run dev` and `npm run build` use the same config, so a second dataset can live next to the first: give it its own `paths.output` and set `DATA_CONFIG` for both commands.
 
 | What | Source | Licence |
 |---|---|---|
 | Imagery, worldwide | NASA Blue Marble with bathymetry, 1 km per pixel | Public domain |
 | Imagery detail, configured regions | Sentinel-2 composite 2021, ESA WorldCover (contains modified Copernicus Sentinel data), 148 m per pixel | CC BY 4.0 |
 | Airports | OurAirports | Public domain |
-| Places | GeoNames: everywhere above 5,000 people; every settlement in the EU, the Schengen countries, the UK, Chile and Argentina | CC BY 4.0 |
+| Places | GeoNames | CC BY 4.0 |
 | National parks | Wikidata | CC0 |
 | Roads, rails, ferries, rivers, lakes | OpenStreetMap, through OpenFreeMap / OpenMapTiles vector tiles | ODbL |
-| Coastline | OpenStreetMap, full detail, from osmdata.openstreetmap.de | ODbL |
-| Country borders | OpenStreetMap, through Nominatim (Europe, Chile, Argentina) and Overture Maps (elsewhere, coarser) | ODbL |
-| Country lookup for places | Natural Earth 1:10m | Public domain |
+| Coastline | OpenStreetMap, from osmdata.openstreetmap.de: full detail with regions, otherwise simplified | ODbL |
+| Country borders, with regions | OpenStreetMap, through Nominatim (inside the regions) and Overture Maps (elsewhere, coarser) | ODbL |
+| Country borders without regions, country lookup for places | Natural Earth 1:10m | Public domain |
 | Flags | flag-icons | MIT |
 
 How the map is put together:
@@ -110,4 +132,4 @@ If you share videos, keep the credit: OpenStreetMap, Copernicus/ESA and GeoNames
 - `src/data`: place search (cities load at the start, villages in small files by their first letters while typing), road and rail routing, sea routing.
 - `src/ui`, `src/store.ts`: the editor and saving.
 - `scripts`: the data pipeline. `data.mjs` is the entry point and `config.mjs` reads the config; the others are its steps.
-- `npm test` checks routes against known distances, place search, camera smoothness and trip files.
+- `npm test` checks routes against known distances, place search, camera smoothness and trip files. Tests of real routes and villages need the data of `configs/europe-south-america.json` and are skipped without it.

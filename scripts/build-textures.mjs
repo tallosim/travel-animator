@@ -4,7 +4,7 @@
  * Equirectangular quadtree. A level-L tile covers 180/2^L degrees and is 1350 px wide, so
  * level 3 is NASA's 2 km image pixel for pixel and level 5 its 500 m image:
  *   levels 0-3  whole world
- *   level  4    whole world, open-ocean tiles left out (1 km per pixel)
+ *   level  4    whole world, open-ocean tiles left out (1 km per pixel), if imagery.worldLevel is 4
  *   level  5    the configured regions (500 m per pixel), into nasa-5/ of the cache: the base on
  *               which build-detail.mjs puts Sentinel-2 detail for levels 5 to 7
  *
@@ -32,7 +32,7 @@ const DETAIL = config.regions.map((r) => r.imageryBox); // west, south, east, no
 const QUALITY = [85, 84, 82, 80, 76, 74];
 const SHALLOW = [26, 71, 128];
 const CURVE = [[0, 0.5], [24, 0.45], [40, 0.45], [56, 0.45], [72, 0.46], [88, 0.475], [104, 0.5], [120, 0.535], [136, 0.56], [256, 0.58]]; // blue level -> green/blue
-const SOURCES = ['global', ...[...'ABCD'].flatMap((l) => [`${l}1`, `${l}2`])];
+const SOURCES = ['global', ...(config.imagery.worldLevel < 4 ? [] : [...'ABCD']).flatMap((l) => [`${l}1`, `${l}2`])];
 
 const step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /**
@@ -187,7 +187,7 @@ else {
   rmSync(BASE5, { recursive: true, force: true });
   if (existsSync(`${OUT}5`)) renameSync(`${OUT}5`, BASE5); else mkdirSync(BASE5, { recursive: true });
   mkdirSync(FINAL, { recursive: true });
-  for (let L = 0; L <= 4; L++) { rmSync(`${FINAL}${L}`, { recursive: true, force: true }); renameSync(`${OUT}${L}`, `${FINAL}${L}`); }
+  for (let L = 0; L <= 4; L++) { rmSync(`${FINAL}${L}`, { recursive: true, force: true }); if (existsSync(`${OUT}${L}`)) renameSync(`${OUT}${L}`, `${FINAL}${L}`); }
   const made = [0, 1, 2, 3, 4, 5, 6, 7].filter((L) => existsSync(`${FINAL}${L}`)).flatMap((L) => readdirSync(`${FINAL}${L}`).map((f) => `${L}/${f.replace('.webp', '')}`)).sort();
   writeFileSync(`${FINAL}tiles.json`, JSON.stringify(made));
   console.log(`${made.length} tiles in ${Math.round((Date.now() - t0) / 1000)} s`);

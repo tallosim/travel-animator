@@ -8,10 +8,14 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import sharp from 'sharp';
-import { CACHE, OUTPUT, config } from './config.mjs';
+import { CACHE, OUTPUT, config, isoOf, outlines } from './config.mjs';
 import { REACH } from './shoreline.mjs';
 
 const COARSE = `${CACHE}borders/`, EXACT = `${CACHE}boundaries/`, EARTH = `${OUTPUT}earth/`, OUT = `${OUTPUT}data/borders/`;
+/** Country code -> its areas: from Overture Maps with regions, otherwise Natural Earth's outlines, which are there anyway and fine for the world map. */
+const light = config.regions.length ? null : Map.groupBy(outlines().filter((f) => /^[A-Z]{2}$/.test(isoOf(f.properties))), (f) => isoOf(f.properties));
+const codes = light ? [...light.keys()] : readdirSync(COARSE).filter((f) => f.endsWith('.gz')).map((f) => f.slice(0, 2));
+const coarse = (cc) => (light ? light.get(cc).flatMap(({ geometry: g }) => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates)) : JSON.parse(gunzipSync(readFileSync(`${COARSE}${cc}.json.gz`))));
 const wantExact = new Set(config.regions.flatMap((r) => r.exactBorders));
 const UNIT = 1e4, PX = 1350;
 rmSync(OUT, { recursive: true, force: true });
@@ -34,9 +38,8 @@ const atSea = async (lon, lat) => (await shore(lon, lat, 7)) > 1.7;
 // The coarse areas end at the coast and share their vertices along common borders, so there a
 // border on land is simply a stretch that belongs to two countries.
 const owners = new Map(), key = ([x, y]) => Math.round(x * 1e5) * 4e7 + Math.round(y * 1e5);
-for (const f of readdirSync(COARSE).filter((f) => f.endsWith('.gz'))) {
-  const cc = f.slice(0, 2);
-  for (const rings of JSON.parse(gunzipSync(readFileSync(COARSE + f)))) for (const r of rings) for (const p of r) { const k = key(p), o = owners.get(k); if (o === undefined) owners.set(k, cc); else if (o !== cc) owners.set(k, '*'); }
+for (const cc of codes) {
+  for (const rings of coarse(cc)) for (const r of rings) for (const p of r) { const k = key(p), o = owners.get(k); if (o === undefined) owners.set(k, cc); else if (o !== cc) owners.set(k, '*'); }
 }
 
 function simplify(p, tol, kx) {
@@ -77,11 +80,11 @@ async function onLand(ring, exact) {
 }
 
 let bytes = 0, points = 0;
-const todo = readdirSync(COARSE).filter((f) => f.endsWith('.gz')).map((f) => f.slice(0, 2));
+const todo = [...codes];
 const count = todo.length;
 await Promise.all(Array.from({ length: 12 }, async () => {
   for (let cc; (cc = todo.shift()); ) {
-    const exact = wantExact.has(cc) && existsSync(`${EXACT}${cc}.json.gz`), polys = JSON.parse(gunzipSync(readFileSync(`${exact ? EXACT : COARSE}${cc}.json.gz`))), out = [];
+    const exact = wantExact.has(cc) && existsSync(`${EXACT}${cc}.json.gz`), polys = exact ? JSON.parse(gunzipSync(readFileSync(`${EXACT}${cc}.json.gz`))) : coarse(cc), out = [];
     const biggest = Math.max(...polys.map((p) => area(p[0]))), small = Math.min(biggest * 0.99, exact ? 1e-5 : 1e-4);
     for (const rings of polys) {
       if (area(rings[0]) < small) continue;

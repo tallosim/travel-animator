@@ -182,7 +182,7 @@ export class Network {
 }
 
 export interface Region { id: string; name: string; box: [west: number, south: number, east: number, north: number]; road: boolean; rail: boolean }
-/** Regions with mapped routes, as set in data.config.json when the data was built. */
+/** Regions with mapped routes, as set in the config file when the data was built. */
 let regions: Region[] = [];
 export const setRegions = (r: Region[]) => { regions = r; };
 export const regionNames = () => regions.map((r) => r.name).join(', ');

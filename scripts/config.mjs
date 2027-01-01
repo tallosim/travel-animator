@@ -1,5 +1,6 @@
 /**
- * Reads data.config.json, checks it, and offers it to the data scripts.
+ * Reads the config file, checks it, and offers it to the data scripts and to Vite. Without a choice
+ * that is configs/default.json.
  * Another file can be chosen with --config (scripts/data.mjs) or DATA_CONFIG, also from a .env file.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = fileURLToPath(new URL('../', import.meta.url));
 if (!process.env.DATA_CONFIG && existsSync(`${ROOT}.env`)) process.loadEnvFile(`${ROOT}.env`);
-export const CONFIG_FILE = resolve(ROOT, process.env.DATA_CONFIG || 'data.config.json');
+export const CONFIG_FILE = resolve(ROOT, process.env.DATA_CONFIG || 'configs/default.json');
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const ROADS = ['motorway', 'trunk', 'primary', 'secondary'];
@@ -68,15 +69,18 @@ const regions = (raw.regions ?? []).map((r, i) => {
 });
 need(new Set(regions.map((r) => r.id)).size === regions.length, 'two regions have the same id');
 
-const imagery = { month: 'july', sentinel: true, detailLevel: 7, ...raw.imagery };
-known(raw.imagery, ['month', 'sentinel', 'detailLevel'], 'imagery');
+const imagery = { month: 'july', worldLevel: 4, sentinel: true, detailLevel: 7, ...raw.imagery };
+known(raw.imagery, ['month', 'worldLevel', 'sentinel', 'detailLevel'], 'imagery');
 oneOf(imagery.month, MONTHS, 'imagery.month');
+if (oneOf(imagery.worldLevel, [3, 4], 'imagery.worldLevel')) need(imagery.worldLevel === 4 || !regions.length, 'imagery.worldLevel must be 4 when there are regions: their detail builds on that image');
 oneOf(imagery.detailLevel, [5, 6, 7], 'imagery.detailLevel');
 need(typeof imagery.sentinel === 'boolean', 'imagery.sentinel must be true or false');
 
 const places = { worldMinPopulation: 5000, airports: true, nationalParks: true, ...raw.places };
 known(raw.places, ['worldMinPopulation', 'airports', 'nationalParks'], 'places');
-oneOf(places.worldMinPopulation, [500, 1000, 5000, 15000], 'places.worldMinPopulation');
+need(Number.isInteger(places.worldMinPopulation) && places.worldMinPopulation >= 500, 'places.worldMinPopulation must be a whole number from 500');
+/** GeoNames has lists from these sizes; the closest one below is filtered (build-places.mjs). */
+places.worldList = [15000, 5000, 1000, 500].find((n) => n <= places.worldMinPopulation);
 for (const k of ['airports', 'nationalParks']) need(typeof places[k] === 'boolean', `places.${k} must be true or false`);
 if (problems.length) stop(problems);
 
@@ -87,6 +91,12 @@ for (const r of regions) for (const cc of r.everySettlement) if (!everySettlemen
 export const config = { regions, settlements: everySettlement, imagery: { ...imagery, monthNumber: String(MONTHS.indexOf(imagery.month) + 1).padStart(2, '0') }, places };
 export const CACHE = dir(raw.paths?.cache ?? '.data-cache');
 export const OUTPUT = dir(raw.paths?.output ?? 'public');
+/**
+ * The sea shapes of OpenStreetMap: in full detail for regions. The world map alone shows at most 1 km
+ * per pixel, for which the simplified file is enough (24 MB instead of 914).
+ */
+const sea = (name, mb, mercator) => ({ url: `https://osmdata.openstreetmap.de/download/${name}.zip`, zip: `${CACHE}ocean/${name}.zip`, mb, mercator });
+export const SEA = regions.length ? sea('water-polygons-split-4326', 914, false) : sea('simplified-water-polygons-split-3857', 24, true);
 /** With DATA_PLAN set, the download scripts only say what they would do. */
 export const PLAN = !!process.env.DATA_PLAN;
 

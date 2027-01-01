@@ -1,0 +1,9 @@
+{
+  "regions": [],
+
+  "imagery": { "month": "july", "worldLevel": 3 },
+
+  "places": { "worldMinPopulation": 10000, "airports": true, "nationalParks": true },
+
+  "paths": { "cache": ".data-cache", "output": "public" }
+}

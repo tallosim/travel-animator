@@ -5,13 +5,13 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { CACHE, config, plan } from './config.mjs';
 
-const { month, monthNumber } = config.imagery, { places, settlements } = config;
+const { month, monthNumber, worldLevel } = config.imagery, { places, settlements } = config;
 const NASA = `https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/${month}/world.topo.bathy.2004${monthNumber}.3x21600x`;
 const GEO = 'https://download.geonames.org/export/dump/';
 const files = { // file in the cache: [address, rough size in MB]
   [`nasa/${month}/global.jpg`]: [`${NASA}10800.jpg`, 27],
-  ...Object.fromEntries([...'ABCD'].flatMap((l) => [1, 2].map((n) => [`nasa/${month}/${l}${n}.jpg`, [`${NASA}21600.${l}${n}.jpg`, 52]]))),
-  ...Object.fromEntries([`cities${places.worldMinPopulation}.zip`, 'admin1CodesASCII.txt', 'countryInfo.txt', ...[...settlements.keys()].map((c) => `${c}.zip`)].map((f) => [`geonames/${f}`, [GEO + f, 2]])),
+  ...Object.fromEntries((worldLevel < 4 ? [] : [...'ABCD']).flatMap((l) => [1, 2].map((n) => [`nasa/${month}/${l}${n}.jpg`, [`${NASA}21600.${l}${n}.jpg`, 52]]))),
+  ...Object.fromEntries([`cities${places.worldList}.zip`, 'admin1CodesASCII.txt', 'countryInfo.txt', ...[...settlements.keys()].map((c) => `${c}.zip`)].map((f) => [`geonames/${f}`, [GEO + f, 2]])),
   ...(places.airports && { 'airports/airports.csv': ['https://davidmegginson.github.io/ourairports-data/airports.csv', 13] }),
   'ne/countries.geojson': ['https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson', 13],
 };
