@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { Look, Stop } from '../types';
-import { angle, clamp, lerp, slerp, smooth, toLonLat, toVec } from './geo';
+import { angle, clamp, lerp, slerp, smooth, toLonLat, toVec, type LonLat } from './geo';
 import { along, type Leg } from './routes';
 
 /** Vertical field of view across the smaller side of the picture. */
@@ -9,7 +9,7 @@ export interface Camera { target: Vector3; dist: number; pitch: number }
 
 export interface LegTime { t0: number; t1: number; m0: number; m1: number }
 /** A stretch of the trip spent in one country. */
-export interface Stay { cc: string; t0: number; t1: number; fresh: boolean; stop: number }
+export interface Stay { cc: string; t0: number; t1: number; /** A point in the country. */ at: LonLat; /** Only passed through, without a stop. */ transit: boolean }
 
 export interface Timeline {
   duration: number;
@@ -56,7 +56,9 @@ export function buildTimeline(stops: Stop[], legs: Leg[], look: Look): Timeline 
     t += pass ? 0 : look.hold * k + (i === 0 ? 0.35 * k : 0);
     leave[i] = t;
     if (i < legs.length) {
-      const d = clamp(1.25 + 0.55 * Math.log(1 + legs[i].km / 60), 1.4, 5) * k;
+      // A little longer for every country on the way, so that there is time to see it light up.
+      const extra = new Set(legs[i].countries.map((c) => c.cc).filter((cc) => cc !== s.place.cc && cc !== stops[i + 1].place.cc)).size;
+      const d = (clamp(1.25 + 0.55 * Math.log(1 + legs[i].km / 60), 1.4, 5) + Math.min(3.6, 0.6 * extra)) * k;
       const next = stops[i + 1].via && i + 1 < stops.length - 1;
       times.push({ t0: t, t1: t + d, m0: pass ? 1 : 0, m1: next ? 1 : 0 });
       t += d;
@@ -121,16 +123,35 @@ export function buildTimeline(stops: Stop[], legs: Leg[], look: Look): Timeline 
     return make(along(legs[m.leg].calm, m.u).normalize(), base + rise);
   };
 
-  // ---- countries: consecutive announced stops with the same flag form one stay
+  // ---- countries: one stay lasts until the trip goes on in another country
   const stays: Stay[] = [];
-  const been = new Set<string>();
-  stops.forEach((s, i) => {
-    if (s.via || !s.place.cc) return;
-    const last = stays[stays.length - 1], until = i < legs.length ? times[i].t0 + 0.45 * (times[i].t1 - times[i].t0) : duration;
-    if (last && last.cc === s.place.cc) { last.t1 = until; return; }
-    const from = i === 0 ? arrive[0] - 0.7 * k : times[i - 1].t0 + 0.72 * (times[i - 1].t1 - times[i - 1].t0);
-    stays.push({ cc: s.place.cc, t0: from, t1: until, fresh: !been.has(s.place.cc), stop: i });
-    been.add(s.place.cc);
+  const enter = (cc: string, t0: number, at: LonLat, transit: boolean) => {
+    const last = stays[stays.length - 1];
+    if (last?.cc === cc) { last.t1 = duration; last.transit &&= transit; return; }
+    if (last) last.t1 = Math.min(last.t1, t0);
+    stays.push({ cc, t0, t1: duration, at, transit });
+  };
+  const exit = (at: number) => { const last = stays[stays.length - 1]; if (last) last.t1 = Math.min(last.t1, at); };
+  const spot = (s: Stop): LonLat => [s.place.lon, s.place.lat];
+  if (stops[0]?.place.cc && !stops[0].via) enter(stops[0].place.cc, arrive[0] - 0.7 * k, spot(stops[0]), false);
+  legs.forEach((leg, i) => {
+    const l = times[i], part = (p: number) => l.t0 + p * (l.t1 - l.t0), next = stops[i + 1], cc = next.via ? '' : next.place.cc;
+    /** When the vehicle has covered fraction u of the leg. */
+    const when = (u: number) => { let lo = 0, hi = 1; for (let n = 0; n < 24; n++) { const p = (lo + hi) / 2; if (ease(l, p) < u) lo = p; else hi = p; } return part(hi); };
+    const way = leg.countries.map((c) => ({ cc: c.cc, t: when(c.u0), end: when(c.u1), at: c.at, transit: true }));
+    const first = way[0], end = way[way.length - 1]?.end ?? 0;
+    if (first?.cc !== stays[stays.length - 1]?.cc) exit(Math.min(part(0.45), first?.t ?? Infinity));
+    if (cc && way[way.length - 1]?.cc !== cc) way.push({ cc, t: Math.max(part(0.72), end), end: l.t1, at: spot(next), transit: false });
+    // Small countries and quick successions: give each a moment, staying as close to the real time as possible.
+    const fresh = way.slice(way[0]?.cc === stays[stays.length - 1]?.cc ? 1 : 0), least = Math.min(0.75, (l.t1 - l.t0) / (fresh.length + 1));
+    spread(fresh.map((c) => c.t), least, l.t0 + Math.min(0.15, least), l.t1 - Math.min(0.25 * k, least)).forEach((t, n) => { fresh[n].t = t; });
+    way.forEach((c, n) => {
+      enter(c.cc, c.t, c.at, c.transit);
+      // Over a wide stretch of water the last country goes dark before the next one lights up.
+      const after = way[n + 1];
+      if (after && after.t - c.end > 0.8) exit(Math.max(c.end, c.t + least));
+    });
+    if (cc) enter(cc, l.t1, spot(next), false);
   });
   const lastStay = stays[stays.length - 1];
   if (lastStay?.t1 === duration) lastStay.t1 = lerp(outro[0], outro[1], 0.5);
@@ -149,4 +170,16 @@ function overview(points: Vector3[], legs: Leg[]): Camera {
   if (sum.lengthSq() < 1e-4) sum.copy(points[0] ?? toVec(15, 30));
   const [lon, lat] = toLonLat(sum.normalize());
   return { target: toVec(lon, clamp(lat * 0.9, -55, 55)), dist: 1 / Math.sin(Math.atan(0.64 * Math.tan(FOV / 2))) - 1, pitch: 0 };
+}
+
+/** Moves increasing times at least `gap` apart and between lo and hi, with as little shift as possible. */
+export function spread(times: number[], gap: number, lo: number, hi: number): number[] {
+  // Without the gaps this is a best increasing fit: whatever is out of order shares its average.
+  const groups: { sum: number; n: number }[] = [];
+  times.forEach((t, i) => {
+    groups.push({ sum: t - i * gap, n: 1 });
+    for (let g = groups.length - 1; g > 0 && groups[g].sum / groups[g].n < groups[g - 1].sum / groups[g - 1].n; g--) { const { sum, n } = groups.pop()!; groups[g - 1].sum += sum; groups[g - 1].n += n; }
+  });
+  const top = Math.max(lo, hi - (times.length - 1) * gap);
+  return groups.flatMap(({ sum, n }) => new Array<number>(n).fill(clamp(sum / n, lo, top))).map((t, i) => t + i * gap);
 }

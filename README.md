@@ -33,6 +33,8 @@ Use Chrome or Edge for exporting. Other browsers work if they can encode the cho
 - **Plane**: great circle. Flying the same pair again fans the lines out.
 - **Hike**: a winding line for illustration. There is no trail data.
 
+Countries light up as the vehicle enters them, also those it only drives, rides or sails through, and all of them count in the totals at the end. Countries a plane flies over do not count.
+
 One-way streets and timetables are ignored, so distances are close but not exact.
 
 ## Map data

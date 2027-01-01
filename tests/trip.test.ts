@@ -4,7 +4,7 @@ import { countries, countryAt, loadPlaces, loadSmall, parseCoords, search, stopN
 import { angle, km, slerp, toLonLat, toVec, type LonLat } from '../src/engine/geo';
 import { buildLegs, type Leg } from '../src/engine/routes';
 import { sameMoment } from '../src/engine/moment';
-import { buildTimeline } from '../src/engine/timeline';
+import { buildTimeline, spread } from '../src/engine/timeline';
 import { DEFAULT_LOOK, fromFile, merge, newTrip, openingOf, toFile, uid } from '../src/store';
 import sharp from 'sharp';
 import { boatRoute, source } from '../src/data/boat';
@@ -319,5 +319,46 @@ describe('the opening title', () => {
     expect(openingOf(named).title).toBe('Norway 2026');
     expect(openingOf({ ...named, look: { ...DEFAULT_LOOK, title: ' Fjords ', subtitle: ' by boat ' } })).toMatchObject({ title: 'Fjords', subtitle: 'by boat' });
     expect(openingOf(newTrip()).title).toBe('');
+  });
+});
+
+describe('countries on the way', () => {
+  const visit = async (...stops: Stop[]) => { const legs = await buildLegs(stops); return { legs, tl: buildTimeline(stops, legs, DEFAULT_LOOK) }; };
+  it.each<[string, string, Mode, string]>([
+    ['Copenhagen', 'Vienna', 'car', 'DK DE* CZ* AT'],
+    ['Aarhus', 'Salzburg', 'car', 'DK DE* AT'],
+    ['Copenhagen', 'Lisbon', 'car', 'DK DE* NL* BE* FR* ES* PT'],
+    ['Budapest', 'Amsterdam', 'train', 'HU AT* DE* NL'],
+    ['Santiago', 'Buenos Aires', 'bus', 'CL AR'],
+    ['Zurich', 'Innsbruck', 'car', 'CH LI* AT'], // 6 km of Liechtenstein
+    ['Freiburg', 'Karlsruhe', 'car', 'DE'], // along the French border
+    ['Basel', 'Strasbourg', 'car', 'CH FR'], // along the German border
+    ['Aarhus', 'Copenhagen', 'car', 'DK'],
+    ['Vienna', 'Budapest', 'ferry', 'AT SK* HU'], // the Danube runs through Bratislava
+    ['Basel', 'Strasbourg', 'ferry', 'CH FR'],
+    ['Copenhagen', 'Oslo', 'ferry', 'DK NO'], // past Sweden
+    ['Stockholm', 'Helsinki', 'ferry', 'SE FI'],
+    ['Copenhagen', 'Vienna', 'plane', 'DK AT'], // flying over does not count
+  ])('%s - %s by %s: %s', async (a, b, mode, want) => {
+    const { tl } = await visit(stop(a, 'car'), stop(b, mode)), { stays } = tl;
+    expect(stays.map((s) => s.cc + (s.transit ? '*' : '')).join(' ')).toBe(want);
+    stays.forEach((s, i) => {
+      expect(s.t1 - s.t0).toBeGreaterThan(0.6);
+      if (i) { expect(s.t0).toBeGreaterThanOrEqual(stays[i - 1].t1 - 1e-9); expect(s.t0).toBeLessThan(tl.legs[0].t1); }
+    });
+  }, 20_000);
+  it('lights a country up when the vehicle crosses the border', async () => {
+    const { legs, tl } = await visit(stop('Aarhus', 'car'), stop('Salzburg', 'car'));
+    expect(tl.drawn(0, tl.stays[1].t0)).toBeCloseTo(legs[0].countries[1].u0, 2);
+  });
+  it('also counts countries around a place that is only passed', async () => {
+    const { tl } = await visit(stop('Copenhagen', 'car'), stop('Prague', 'car', { via: true }), stop('Vienna', 'car'), stop('Copenhagen', 'plane'));
+    expect(tl.stays.map((s) => s.cc).join(' ')).toBe('DK DE CZ AT DK');
+  });
+  it('keeps crowded times apart without moving the others', () => {
+    expect(spread([1, 5, 9], 1, 0, 10)).toEqual([1, 5, 9]);
+    expect(spread([1, 5, 5.2, 9], 1, 0, 10).map((x) => +x.toFixed(6))).toEqual([1, 4.6, 5.6, 9]);
+    expect(spread([9.8, 9.9, 9.95], 1, 0, 10).map((x) => +x.toFixed(6))).toEqual([8, 9, 10]);
+    expect(spread([], 1, 0, 10)).toEqual([]);
   });
 });

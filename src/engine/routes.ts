@@ -1,13 +1,18 @@
 import { Vector3 } from 'three';
 import { boatRoute } from '../data/boat';
 import { FERRY_COSTS, RAIL_COSTS, ROAD_COSTS, loadNetwork } from '../data/network';
-import { countries, waterBetween } from '../data/places';
+import { countries, countryAt, waterBetween } from '../data/places';
 import { seaRoute } from '../data/sea';
 import type { Mode, Place, Stop } from '../types';
-import { EARTH_KM, RAD, angle, clamp, km, slerp, toVec, type LonLat } from './geo';
+import { EARTH_KM, RAD, angle, clamp, km, slerp, toLonLat, toVec, type LonLat } from './geo';
+
+/** A country the track runs through, from fraction u0 to u1. `at` is a point well inside, near where it enters. */
+export interface Crossing { cc: string; u0: number; u1: number; at: LonLat }
 
 export interface Leg {
   mode: Mode;
+  /** Countries on the way, in order. Empty for planes, which only fly over them. */
+  countries: Crossing[];
   /** Points evenly spaced along the ground track, on the unit sphere. */
   ground: Vector3[];
   /** The same points at flying height; identical to `ground` for everything but planes. */
@@ -116,6 +121,37 @@ function cached(a: Place, b: Place, mode: Mode, repeat: number): Promise<Leg> {
   }
   return leg;
 }
+/**
+ * The countries a track runs through. Roads and rivers often follow a border, and the outlines are
+ * about a kilometre off, so a country only counts where the track gets properly inside it.
+ */
+export function crossings(line: Vector3[], mode: Mode): Crossing[] {
+  if (mode === 'plane' || line.length < 2) return [];
+  const INSIDE = 2, LEAST = 3; // km
+  const rough = line.slice(1).reduce((s, p, i) => s + angle(line[i], p), 0) * EARTH_KM;
+  const n = clamp(Math.round(rough / 1.5), 24, 1500), step = rough / n, points = resample(line, n).points.map((p) => toLonLat(p));
+  const inside = ([x, y]: LonLat, cc: string) => {
+    const v = INSIDE / 111.2, h = v / Math.max(0.05, Math.cos(y * RAD));
+    // Land may end at the sea, but a ship off the coast is not in the country.
+    return [[h, 0], [-h, 0], [0, v], [0, -v]].every(([a, b]) => { const c = countryAt(x + a, y + b); return c === cc || (!c && mode !== 'ferry'); });
+  };
+  const runs: { cc: string; from: number; to: number; count: number }[] = [];
+  points.forEach((p, i) => {
+    const cc = countryAt(...p), last = runs[runs.length - 1];
+    if (!cc) return; // water belongs to no country, so bridges and ferries do not end a run
+    if (last?.cc === cc) { last.to = i; last.count++; } else runs.push({ cc, from: i, to: i, count: 1 });
+  });
+  const out: Crossing[] = [];
+  for (const r of runs) {
+    if (r.count * step < LEAST) continue;
+    const at = points.slice(r.from, r.to + 1).find((p) => countryAt(...p) === r.cc && inside(p, r.cc));
+    if (!at) continue;
+    const last = out[out.length - 1];
+    if (last?.cc === r.cc) last.u1 = r.to / n; else out.push({ cc: r.cc, u0: r.from / n, u1: r.to / n, at });
+  }
+  return out;
+}
+
 async function makeLeg(a: Place, b: Place, mode: Mode, repeat: number): Promise<Leg> {
   const { line, source } = await track(a, b, mode, repeat);
   const rough = line.slice(1).reduce((s, p, i) => s + angle(line[i], p), 0);
@@ -129,7 +165,9 @@ async function makeLeg(a: Place, b: Place, mode: Mode, repeat: number): Promise<
     const top = clamp(length * 0.11, 0.0015, 0.13), n = ground.length - 1;
     path = ground.map((p, i) => p.clone().multiplyScalar(1 + top * Math.sin((Math.PI * i) / n) ** 0.8));
   }
-  return { mode, ground, path, calm: mode === 'plane' ? ground : calmDown(ground, 0.14), km: length * EARTH_KM, source };
+  // A boat without a known way is drawn straight over land, which says nothing about where it went.
+  const through = mode === 'ferry' && source === 'line' ? [] : crossings(line, mode);
+  return { mode, countries: through, ground, path, calm: mode === 'plane' ? ground : calmDown(ground, 0.14), km: length * EARTH_KM, source };
 }
 
 /** Point at fraction u of an evenly spaced polyline. */

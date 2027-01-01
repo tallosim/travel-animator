@@ -64,7 +64,10 @@ export async function boatRoute(a: LonLat, b: LonLat): Promise<BoatRoute | null>
         // A cell is water if any of its pixels is, so that narrow waters stay connected.
         for (let j = 0; j < per; j++) for (let i = 0; i < per; i++) {
           const tx = Math.floor((w + (x + (i + 0.5) / per) * cell - left) * k), ty = Math.floor((top - n + (y + (j + 0.5) / per) * cell) * k);
-          if (tx >= 0 && ty >= 0 && tx < TILE && ty < TILE && alpha[ty * TILE + tx] > 130) kind[y * W + x] = SHORE;
+          if (tx < 0 || ty < 0 || tx >= TILE || ty >= TILE) continue;
+          // Water narrower than a pixel never gets past the shoreline value of 128, but comes close to it.
+          const v = alpha[ty * TILE + tx], i2 = y * W + x;
+          if (v > 130) kind[i2] = SHORE; else if (v > 120 && kind[i2] === LAND) kind[i2] = RIVER;
         }
       }
     }));

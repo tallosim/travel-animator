@@ -97,17 +97,17 @@ export class TripRenderer {
     const stops = route.map((s, i) => (s.via && !passes(route, i) ? { ...s, via: undefined } : s));
     const version = ++this.version;
     const legs = await buildLegs(stops);
-    const names = stops.map(stopName).join('') + stops.map((s) => countryName(s.place.cc)).join('');
+    const timeline = buildTimeline(stops, legs, look), lands = [...new Set([...stops.map((s) => s.place.cc), ...timeline.stays.map((s) => s.cc)])].filter(Boolean);
+    const names = stops.map(stopName).join('') + lands.map(countryName).join('');
     const shapes = new Map<string, Shape>();
     await Promise.all([
-      ...(look.highlight ? [...new Set(stops.filter((s) => !s.via).map((s) => s.place.cc))].filter(Boolean) : []).map(async (cc) => { shapes.set(cc, await loadShape(cc)); }),
+      ...(look.highlight ? [...new Set(timeline.stays.map((s) => s.cc))] : []).map(async (cc) => { shapes.set(cc, await loadShape(cc)); }),
       ...[500, 600, 720].map((w) => document.fonts.load(`${w} 20px ${FONT}`, `${names}${look.title}${look.subtitle}` || 'a').catch(() => [])),
-      ...[...new Set(stops.map((s) => s.place.cc))].filter(Boolean).map((cc) => this.loadFlag(cc)),
+      ...lands.map((cc) => this.loadFlag(cc)),
     ]);
     if (version !== this.version) return null;
     this.stops = stops;
     this.look = look;
-    const timeline = buildTimeline(stops, legs, look);
 
     for (const r of this.routes) { r.line.dispose(); r.shadow?.dispose(); }
     this.routes = legs.map((l, i) => {
@@ -125,7 +125,11 @@ export class TripRenderer {
     this.dots.geometry = g;
 
     for (const o of this.outlines) { o.highlight.mask?.dispose(); o.ribbon.dispose(); }
-    this.outlines = look.highlight ? timeline.stays.map((s) => this.outline(s.cc, stops[s.stop], shapes.get(s.cc))).filter((o) => o !== null) : [];
+    this.outlines = look.highlight ? [...new Set(timeline.stays.map((s) => s.cc))].map((cc) => {
+      // Countries without a stop are only seen from higher up, where a smaller mask will do.
+      const stays = timeline.stays.filter((s) => s.cc === cc), stop = stays.find((s) => !s.transit);
+      return this.outline(cc, (stop ?? stays[0]).at, shapes.get(cc), stop ? 4096 : 2048);
+    }).filter((o) => o !== null) : [];
     this.globe.setWater(look.water);
     const raw = new THREE.Color(look.color).getStyle();
     this.globe.tint.setStyle(raw, THREE.LinearSRGBColorSpace);
@@ -141,11 +145,10 @@ export class TripRenderer {
     try { await img.decode(); this.flags.set(cc, img); } catch { /* no flag for this territory */ }
   }
 
-  /** Fill mask and border of the part of a country around a stop (so not all overseas territories). */
-  private outline(cc: string, stop: Stop, shape: Shape | undefined): Outline | null {
+  /** Fill mask and border of the part of a country around a point (so not all overseas territories). */
+  private outline(cc: string, [lon, lat]: LonLat, shape: Shape | undefined, detail: number): Outline | null {
     const all = shape?.areas.map((a) => a.r) ?? [];
     if (!shape || !all.length) return null;
-    const { lon, lat } = stop.place;
     const boxes = all.map((p) => {
       let w = 180, e = -180, s = 90, n = -90;
       for (let i = 0; i < p[0].length; i += 2) { w = Math.min(w, p[0][i]); e = Math.max(e, p[0][i]); s = Math.min(s, p[0][i + 1]); n = Math.max(n, p[0][i + 1]); }
@@ -157,7 +160,7 @@ export class TripRenderer {
     const near = all.filter((_, i) => { const b = boxes[i]; return i === home || (b.w < h.e + reach && b.e > h.w - reach && b.s < h.n + reach && b.n > h.s - reach); });
     const used = boxes.filter((_, i) => near.includes(all[i]));
     const w = Math.min(...used.map((b) => b.w)), e = Math.max(...used.map((b) => b.e)), s = Math.min(...used.map((b) => b.s)), n = Math.max(...used.map((b) => b.n));
-    const k = Math.min(4096 / Math.max(e - w, n - s), 500);
+    const k = Math.min(detail / Math.max(e - w, n - s), 500);
     const c = document.createElement('canvas');
     c.width = Math.ceil((e - w) * k) + 2;
     c.height = Math.ceil((n - s) * k) + 2;
@@ -214,12 +217,14 @@ export class TripRenderer {
     this.outlines.forEach((o) => { o.ribbon.mesh.visible = false; });
     if (playing && this.look.highlight) playing.tl.stays.forEach((stay, i) => {
       const o = this.outlines.find((x) => x.cc === stay.cc);
-      if (!o || t < stay.t0 || t > stay.t1 + 0.5) return;
-      const fade = smooth(stay.t0, stay.t0 + 0.55, t) * (1 - smooth(stay.t1, stay.t1 + 0.5, t));
+      // The globe shows two countries at a time, so this one must be gone when the one after the next begins.
+      const next = playing.tl.stays[i + 1], out = next ? clamp(next.t1 - stay.t1, 0.05, 0.5) : 0.5, length = stay.t1 - stay.t0;
+      if (!o || t < stay.t0 || t > stay.t1 + out) return;
+      const fade = smooth(stay.t0, stay.t0 + Math.min(0.55, 0.5 * length), t) * (1 - smooth(stay.t1, stay.t1 + out, t));
       if (fade <= 0 || lit.length > 1 || (i > 0 && lit.includes(o.highlight))) return;
       o.highlight.opacity = fade;
       lit.push(o.highlight);
-      const drawn = smooth(stay.t0, stay.t0 + 1.1, t);
+      const drawn = smooth(stay.t0, stay.t0 + Math.min(1.1, 0.8 * length), t);
       o.highlight.drawn = drawn;
       o.ribbon.set(res, 5 * s, fade * 0.95, drawn * 1.13, 1 - smooth(0.8, 1, drawn));
     });
@@ -421,19 +426,21 @@ export class TripRenderer {
     });
 
     // Country name, typed out on entering it
-    if (this.look.countryNames) for (const stay of tl.stays) {
-      const at = t - stay.t0 - 0.1, hold = Math.min(2.3, Math.max(1.4, stay.t1 - stay.t0), Math.max(0.9, tl.outro[0] + 0.15 - stay.t0));
-      if (at < 0 || at > hold + 0.35) continue;
+    if (this.look.countryNames) for (const [i, stay] of tl.stays.entries()) {
+      // The name makes way for the next one, and types faster when there is little time.
+      const room = (tl.stays[i + 1]?.t0 ?? Infinity) - stay.t0, gone = Math.min(0.35, room * 0.2), type = Math.min(0.5, room * 0.25);
+      const at = t - stay.t0 - 0.1, hold = Math.min(2.3, Math.max(1.4, stay.t1 - stay.t0), Math.max(0.9, tl.outro[0] + 0.15 - stay.t0), room - gone);
+      if (at < 0 || at > hold + gone) continue;
       const name = countryName(stay.cc), flag = this.flags.get(stay.cc), size = 58 * s;
       this.font(size);
       const fw = flag ? size * 0.98 : 0, gap = flag ? size * 0.38 : 0, w = c.measureText(name).width, x = W / 2 - (w + fw + gap) / 2, y = H * 0.875;
-      const out = 1 - smooth(hold, hold + 0.35, at);
+      const out = 1 - smooth(hold, hold + gone, at);
       c.globalAlpha = out * smooth(0, 0.2, at);
       if (flag) this.flag(flag, x, y - fw * 0.375 - size * 0.04, fw, s);
       c.fillStyle = '#fff'; c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 14 * s;
       const letters = [...name];
       letters.forEach((ch, j) => {
-        const a = smooth(0, 0.16, at - 0.08 - (j * 0.5) / letters.length);
+        const a = smooth(0, 0.16, at - 0.08 - (j * type) / letters.length);
         if (a <= 0) return;
         c.globalAlpha = out * a;
         c.fillText(ch, x + fw + gap + c.measureText(letters.slice(0, j).join('')).width, y);
@@ -507,7 +514,7 @@ export class TripRenderer {
     // Flights if there were any, else whichever way of travelling was used most.
     const count = (m: Mode) => legs.filter((l) => l.mode === m).length;
     const top = count('plane') ? 'plane' : (Object.keys(words) as Mode[]).reduce((a, b) => (count(b) > count(a) ? b : a), 'plane' as Mode);
-    const places = unique((x) => `${x.place.lat.toFixed(2)},${x.place.lon.toFixed(2)}`), lands = unique((x) => x.place.cc);
+    const places = unique((x) => `${x.place.lat.toFixed(2)},${x.place.lon.toFixed(2)}`), lands = new Set(tl.stays.map((x) => x.cc)).size;
     const cells: [number, string][] = [
       [places, places === 1 ? 'PLACE' : 'PLACES'],
       ...(count(top) ? [[count(top), words[top][count(top) === 1 ? 0 : 1]] as [number, string]] : []),
