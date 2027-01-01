@@ -30,7 +30,7 @@ Use Chrome or Edge for exporting. Other browsers work if they can encode the cho
 
 - **Car, bus, train**: main roads (motorway, trunk, primary, secondary) and railways in Europe, Chile and Argentina. Europe ends at 46° east and includes Turkey and Cyprus. Elsewhere the leg is a direct line, marked "direct" in the list.
 - **Ferry**: a real ferry line if there is one. Otherwise, in the configured regions, the boat finds its own way over lakes, rivers, locks and along the coast, so canal boats and river cruises work too. Long voyages take the shortest way over the sea.
-- **Plane**: great circle. Flying the same pair again fans the lines out.
+- **Plane**: great circle. Flying the same pair again fans the lines out to both sides, closer together the more flights there are.
 - **Hike**: a winding line for illustration. There is no trail data.
 
 Countries light up as the vehicle enters them, also those it only drives, rides or sails through, and all of them count in the totals at the end. Countries a plane flies over do not count.

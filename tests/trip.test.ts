@@ -107,7 +107,15 @@ describe('timeline', () => {
     const { legs } = await make([stop('Budapest', 'car'), stop('London', 'plane'), stop('Budapest', 'plane'), stop('London', 'plane')]);
     const mid = legs.map((l) => l.ground[Math.floor(l.ground.length / 2)]);
     expect(angle(mid[0], mid[1])).toBeGreaterThan(0.002);
-    expect(angle(mid[0], mid[2])).toBeGreaterThan(angle(mid[0], mid[1]));
+    expect(angle(mid[0], mid[2])).toBeCloseTo(angle(mid[0], mid[1]), 5);
+    expect(angle(mid[1], mid[2])).toBeCloseTo(2 * angle(mid[0], mid[1]), 5); // one on either side
+  });
+  it.each([2, 3, 11, 40])('keeps %s flights between two cities apart but close together', async (n) => {
+    const { legs } = await make(Array.from({ length: n + 1 }, (_, i) => stop(i % 2 ? 'Copenhagen' : 'Budapest', 'plane')));
+    const mid = legs.map((l) => l.ground[Math.floor(l.ground.length / 2)]), d = angle(legs[0].ground[0], legs[0].ground[legs[0].ground.length - 1]);
+    const gaps = mid.flatMap((p, i) => mid.slice(i + 1).map((q) => angle(p, q) / d));
+    expect(Math.max(...gaps)).toBeLessThan(0.27);
+    expect(Math.min(...gaps)).toBeGreaterThan(Math.min(0.03, 0.2 / n));
   });
 });
 

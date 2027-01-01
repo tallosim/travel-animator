@@ -69,9 +69,8 @@ async function track(a: Place, b: Place, mode: Mode, repeat: number): Promise<{ 
   const mapped = (p: LonLat[]) => ({ line: chaikin(chaikin(p.map(([x, y]) => toVec(x, y)))), source: 'map' as const });
   if (d > 1e-6) {
     if (mode === 'plane') {
-      // Flying the same pair again fans out sideways, like strands.
-      const k = repeat * 0.028 * Math.min(1, d * 6);
-      return { line: bow(A, B, clamp(Math.ceil(d / RAD) * 4, 64, 600), (u) => k * d * 2.2 * Math.sin(Math.PI * u)), source: 'map' };
+      const k = repeat * Math.min(1, d * 6);
+      return { line: bow(A, B, clamp(Math.ceil(d / RAD) * 4, 64, 600), (u) => k * d * Math.sin(Math.PI * u)), source: 'map' };
     }
     if (mode === 'hike') {
       // There is no trail data: draw a gently winding footpath.
@@ -95,14 +94,25 @@ async function track(a: Place, b: Place, mode: Mode, repeat: number): Promise<{ 
 }
 const lengthOf = (p: LonLat[]) => p.slice(1).reduce((s, q, i) => s + km(p[i], q), 0);
 
+/**
+ * Flying the same pair again fans out sideways, like strands: the first straight, the others in turn
+ * left and right of it. Returns the sideways shift in the middle, as a share of the distance.
+ */
+export function strand(index: number, count: number): number {
+  const STEP = 0.034, WIDEST = 0.13; // many flights move closer together instead of spreading further
+  const slot = Math.ceil(index / 2) * (index % 2 ? 1 : -1);
+  return index ? slot * Math.min(STEP, WIDEST / Math.floor(count / 2)) : 0;
+}
+
 export async function buildLegs(stops: Stop[]): Promise<Leg[]> {
-  const seen = new Map<string, number>();
+  const pair = (i: number) => [`${stops[i].place.lat},${stops[i].place.lon}`, `${stops[i + 1].place.lat},${stops[i + 1].place.lon}`].sort().join('|') + stops[i + 1].mode;
+  const total = new Map<string, number>(), seen = new Map<string, number>();
+  for (let i = 0; i + 1 < stops.length; i++) total.set(pair(i), (total.get(pair(i)) ?? 0) + 1);
   const jobs = stops.slice(1).map((stop, i) => {
     const a = stops[i].place, b = stop.place;
-    const key = [`${a.lat},${a.lon}`, `${b.lat},${b.lon}`].sort().join('|') + stop.mode;
-    const repeat = seen.get(key) ?? 0;
-    seen.set(key, repeat + 1);
-    // Strands always fan to the same side of the pair, whichever way it is flown.
+    const key = pair(i), index = seen.get(key) ?? 0, repeat = stop.mode === 'plane' ? strand(index, total.get(key)!) : index;
+    seen.set(key, index + 1);
+    // Which side a strand is on must not depend on the direction it is flown in.
     const flip = a.lon > b.lon || (a.lon === b.lon && a.lat > b.lat);
     return cached(a, b, stop.mode, flip ? -repeat : repeat);
   });
