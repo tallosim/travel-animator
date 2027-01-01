@@ -6,6 +6,7 @@ import { buildLegs } from '../src/engine/routes';
 import { buildTimeline } from '../src/engine/timeline';
 import { DEFAULT_LOOK, fromFile, merge, newTrip, toFile, uid } from '../src/store';
 import { seaRoute } from '../src/data/sea';
+import { moveTo, nudge, passes, paste, range } from '../src/stops';
 import type { Mode, Stop } from '../src/types';
 
 beforeAll(async () => {
@@ -162,5 +163,33 @@ describe('slerp', () => {
       const u = leg.ground[i - 1].clone().sub(leg.ground[i - 2]), v = leg.ground[i].clone().sub(leg.ground[i - 1]);
       expect(u.angleTo(v), `corner at point ${i}`).toBeLessThan(0.45);
     }
+  });
+});
+
+describe('several stops at once', () => {
+  const list = (names: string) => [...names].map((n): Stop => ({ id: n, mode: 'car', place: { name: n, cc: 'DK', lat: 56, lon: 10, kind: 'city' } }));
+  const text = (s: Stop[]) => s.map((x) => x.place.name).join('');
+  const ids = (s: string) => new Set(s);
+  it.each([['bc', 0, 'bcadef'], ['bc', 6, 'adefbc'], ['bc', 2, 'abcdef'], ['be', 4, 'acdbef'], ['abcdef', 3, 'abcdef'], ['a', 1, 'abcdef'], ['f', 0, 'fabcde']])('moves %s to gap %s', (who, gap, want) => {
+    expect(text(moveTo(list('abcdef'), ids(who), gap))).toBe(want);
+  });
+  it.each<[string, -1 | 1, string]>([['cd', -1, 'acdbef'], ['cd', 1, 'abecdf'], ['ab', -1, 'abcdef'], ['ef', 1, 'abcdef'], ['bd', -1, 'bdacef'], ['ac', 1, 'bdacef'], ['', 1, 'abcdef']])('nudges %s by %s', (who, by, want) => {
+    expect(text(nudge(list('abcdef'), ids(who), by))).toBe(want);
+  });
+  it('pastes copies with their own ids after the selection, or at the end', () => {
+    const a = list('abcd'), one = paste(a, a.slice(0, 2), ids('bc')), two = paste(a, a.slice(0, 2), ids(''));
+    expect(text(one.stops)).toBe('abcabd');
+    expect(text(two.stops)).toBe('abcdab');
+    expect(new Set(one.stops.map((s) => s.id)).size).toBe(6);
+    expect(one.stops.filter((s) => one.ids.has(s.id)).map((s) => s.place.name)).toEqual(['a', 'b']);
+    expect(text(a)).toBe('abcd');
+  });
+  it('selects a range in either direction', () => {
+    expect(range(list('abcdef'), 'e', 'b').join('')).toBe('bcde');
+    expect(range(list('abc'), 'gone', 'b')).toEqual(['b']);
+  });
+  it('ignores a pass-through mark on the first and last stop', () => {
+    const a = list('abc').map((s) => ({ ...s, via: true }));
+    expect(a.map((_, i) => passes(a, i))).toEqual([false, true, false]);
   });
 });

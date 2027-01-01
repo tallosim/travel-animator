@@ -16,7 +16,7 @@ npm run dev
 
 ## Make a video
 
-1. Add stops by city name, national park, airport code (`CPH`) or coordinates (`47.5, 19.04`). Drag to reorder.
+1. Add stops by city name, national park, airport code (`CPH`) or coordinates (`47.5, 19.04`). Drag to reorder. **Select** ticks several stops to move, copy, cut, paste or delete them together, also into another trip.
 2. Choose how you got to each stop. In the `…` menu a stop can be renamed, changed to a different place, moved to exact coordinates, or turned into a pass-through point that only bends the route.
 3. Missing a place? Choose "Add your own place" in the search, or open **My places**. Type the coordinates or pick the spot on the map.
 4. Set shape, colour, speed and overlays under **Look**. Water comes in two versions: bright blue, or satellite, where rivers and lakes are shown exactly as photographed and the sea has NASA's original colours.

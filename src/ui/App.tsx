@@ -1,9 +1,10 @@
-import { Copy, Download, FilePlus2, Film, FolderDown, Pencil, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, ClipboardPaste, Copy, Download, FilePlus2, Film, FolderDown, ListChecks, Pencil, Scissors, Trash2, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { countryAt, loadPlaces, stopName } from '../data/places';
 import { km } from '../engine/geo';
 import { CREDIT, TripRenderer, type Scene } from '../engine/renderer';
 import { download, fileName, fromFile, merge, newTrip, toFile, uid, useLibrary } from '../store';
+import { copiedStops, copyStops, nudge, paste } from '../stops';
 import type { Place, Stop } from '../types';
 import { ExportDialog } from './ExportDialog';
 import { LookPanel } from './LookPanel';
@@ -76,6 +77,46 @@ export function App() {
     if (rest.length) lib.open(rest[Math.max(0, at - 1)].id);
     say(`Deleted “${trip.name}”.`, { undo: () => { lib.setTrips((all) => [trip, ...all.filter((t) => t.stops.length || t.name !== 'New trip')]); lib.open(trip.id); } });
   };
+  // ---- working on several stops at once
+  const [selected, setSelected] = useState<ReadonlySet<string> | null>(null), [copied, setCopied] = useState(copiedStops);
+  const chosen = stops.filter((s) => selected?.has(s.id)), many = (n: number) => `${n} ${n === 1 ? 'stop' : 'stops'}`;
+  useEffect(() => setSelected(null), [trip.id]);
+  useEffect(() => { const f = () => setCopied(copiedStops()); addEventListener('storage', f); return () => removeEventListener('storage', f); }, []);
+  /** Changes the route and offers to put it back, in the trip where it happened. */
+  const change = (next: Stop[], text: string) => {
+    const { id } = trip, before = stops;
+    update(() => ({ stops: next }));
+    say(text, { undo: () => { lib.setTrips((all) => all.map((t) => (t.id === id ? { ...t, stops: before } : t))); } });
+  };
+  const copyChosen = () => { if (!chosen.length) return; copyStops(chosen); setCopied(chosen); say(`Copied ${many(chosen.length)}. Paste them here or in another trip.`); };
+  const removeChosen = (cut: boolean) => {
+    if (!chosen.length) return;
+    if (cut) { copyStops(chosen); setCopied(chosen); }
+    change(stops.filter((s) => !selected!.has(s.id)), `${cut ? 'Cut' : 'Deleted'} ${many(chosen.length)}.`);
+    setSelected(cut ? new Set() : null);
+  };
+  const pasteCopied = () => {
+    if (!copied.length) return;
+    const { stops: next, ids } = paste(stops, copied, selected ?? new Set());
+    change(next, `Pasted ${many(copied.length)}.`);
+    setSelected(ids);
+  };
+  const nudgeChosen = (by: -1 | 1) => { if (chosen.length) update((t) => ({ stops: nudge(t.stops, selected!, by) })); };
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    if (tab !== 'route' || draft || exportOpen || (e.target instanceof Element && e.target.closest('input:not([type=checkbox]),select,textarea,dialog'))) return;
+    const k = e.key.toLowerCase();
+    if (e.metaKey || e.ctrlKey) {
+      if (getSelection()?.toString() && (k === 'c' || k === 'x')) return; // copying text
+      const run = { c: chosen.length && copyChosen, x: chosen.length && (() => removeChosen(true)), v: copied.length && pasteCopied, a: selected && (() => setSelected(new Set(stops.map((s) => s.id)))) }[k];
+      if (run) { e.preventDefault(); run(); }
+    } else if (!selected) return;
+    else if (k === 'escape') setSelected(null);
+    else if ((k === 'delete' || k === 'backspace') && chosen.length) { e.preventDefault(); removeChosen(false); }
+    else if (e.altKey && (k === 'arrowup' || k === 'arrowdown')) { e.preventDefault(); nudgeChosen(k === 'arrowup' ? -1 : 1); }
+  };
+  useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+
   const addTrip = (t = newTrip()) => { lib.setTrips((all) => [t, ...all]); lib.open(t.id); setTab('route'); };
   const save = (all: boolean) => {
     const used = new Set(stops.map((s) => `${s.place.name}|${s.place.lat}`));
@@ -125,7 +166,15 @@ export function App() {
               {tab === 'route' && (
                 <>
                   {!stops.length && <p className="hint">Where does the trip start? Search for a city, an airport code like CPH, or paste coordinates.</p>}
-                  <StopList stops={stops} legs={scene?.legs ?? null} look={look} custom={places} onReplace={replaceStop} onCreate={(d, id) => { setTarget({ stop: id, purpose: 'replace' }); setDraft(draftOf(d)); }}
+                  {(stops.length > 0 || copied.length > 0) && (
+                    <div className="bar">
+                      <span>{selected ? (chosen.length ? `${many(chosen.length)} selected` : 'Tick the stops to work on') : many(stops.length)}</span>
+                      {selected && <button className="link" onClick={() => setSelected(new Set(chosen.length === stops.length ? [] : stops.map((s) => s.id)))}>{chosen.length === stops.length ? 'None' : 'All'}</button>}
+                      {!selected && copied.length > 0 && <button className="soft" title="Paste the copied stops at the end" onClick={pasteCopied}><ClipboardPaste size={14} />Paste {copied.length}</button>}
+                      {stops.length > 0 && <button className={selected ? 'soft on' : 'soft'} aria-pressed={!!selected} onClick={() => setSelected(selected ? null : new Set())}><ListChecks size={14} />{selected ? 'Done' : 'Select'}</button>}
+                    </div>
+                  )}
+                  <StopList stops={stops} selected={selected} onSelect={setSelected} legs={scene?.legs ?? null} look={look} custom={places} onReplace={replaceStop} onCreate={(d, id) => { setTarget({ stop: id, purpose: 'replace' }); setDraft(draftOf(d)); }}
                     onMove={(s) => { setTarget({ stop: s.id, purpose: 'move' }); setDraft({ ...draftOf({ lat: s.place.lat, lon: s.place.lon, cc: s.place.cc }), name: stopName(s), auto: true }); setPicking(true); }} onChange={(s) => update(() => ({ stops: s }))}
                     onSeek={(i) => { const tl = scene?.timeline; if (tl && tl.arrive[i] !== undefined) stage.current?.seek(tl.arrive[i] + 0.3); }} />
                   <div ref={end} className="tail" />
@@ -144,7 +193,17 @@ export function App() {
                 </div>
               )}
             </div>
-            {tab === 'route' && <div className="add"><PlaceSearch custom={places} placeholder={stops.length ? 'Add the next stop' : 'Add the first stop'} onPick={addStop} onCreate={(d) => setDraft(draftOf(d))} /></div>}
+            {tab === 'route' && selected && (
+              <div className="actions" role="toolbar" aria-label="Selected stops">
+                <button disabled={!chosen.length || selected.has(stops[0].id) && chosen.every((s, i) => s === stops[i])} onClick={() => nudgeChosen(-1)}><ArrowUp size={17} />Up</button>
+                <button disabled={!chosen.length || selected.has(stops[stops.length - 1].id) && chosen.every((s, i) => s === stops[stops.length - chosen.length + i])} onClick={() => nudgeChosen(1)}><ArrowDown size={17} />Down</button>
+                <button disabled={!chosen.length} onClick={copyChosen}><Copy size={16} />Copy</button>
+                <button disabled={!chosen.length} onClick={() => removeChosen(true)}><Scissors size={16} />Cut</button>
+                <button disabled={!copied.length} title={chosen.length ? 'Paste after the last selected stop' : 'Paste at the end'} onClick={pasteCopied}><ClipboardPaste size={16} />Paste</button>
+                <button disabled={!chosen.length} className="danger" onClick={() => removeChosen(false)}><Trash2 size={16} />Delete</button>
+              </div>
+            )}
+            {tab === 'route' && !selected && <div className="add"><PlaceSearch custom={places} placeholder={stops.length ? 'Add the next stop' : 'Add the first stop'} onPick={addStop} onCreate={(d) => setDraft(draftOf(d))} /></div>}
           </>
         )}
         <footer>{CREDIT.replace(/\s+·\s+/g, ' · ')} · OurAirports</footer>

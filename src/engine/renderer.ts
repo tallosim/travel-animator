@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { countryName, inRing, loadShape, stopName, type Shape } from '../data/places';
+import { passes } from '../stops';
 import type { Aspect, Look, Mode, Stop } from '../types';
 import { angle, clamp, lerp, smooth, toLonLat, toVec, type LonLat } from './geo';
 import { Globe, atmosphere, type Highlight } from './globe';
@@ -92,7 +93,8 @@ export class TripRenderer {
   }
 
   /** Works out routes and timing for a trip. Returns null if a newer call overtook this one. */
-  async setTrip(stops: Stop[], look: Look): Promise<Scene | null> {
+  async setTrip(route: Stop[], look: Look): Promise<Scene | null> {
+    const stops = route.map((s, i) => (s.via && !passes(route, i) ? { ...s, via: undefined } : s));
     const version = ++this.version;
     const legs = await buildLegs(stops);
     const names = stops.map(stopName).join('') + stops.map((s) => countryName(s.place.cc)).join('');

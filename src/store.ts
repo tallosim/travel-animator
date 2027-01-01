@@ -36,14 +36,17 @@ export function readPlace(x: unknown): Place | null {
     ...(str(x.region) && { region: str(x.region) }), ...(str(x.code) && { code: str(x.code, 4) }),
   };
 }
-export function readTrip(x: unknown): Trip | null {
-  if (!isObj(x) || !Array.isArray(x.stops)) return null;
-  const l = isObj(x.look) ? x.look : {}, d = DEFAULT_LOOK;
-  const stops = x.stops.flatMap((s): Stop[] => {
+export function readStops(x: unknown): Stop[] {
+  return (Array.isArray(x) ? x : []).flatMap((s): Stop[] => {
     const place = isObj(s) && readPlace(s.place);
     if (!place) return [];
     return [{ id: uid(), place, mode: MODES.includes(s.mode as Mode) ? (s.mode as Mode) : 'car', ...(str(s.label) && { label: str(s.label) }), ...(s.via === true && { via: true }) }];
   });
+}
+export function readTrip(x: unknown): Trip | null {
+  if (!isObj(x) || !Array.isArray(x.stops)) return null;
+  const l = isObj(x.look) ? x.look : {}, d = DEFAULT_LOOK;
+  const stops = readStops(x.stops);
   return {
     id: str(x.id, 40) || uid(), name: str(x.name) || 'Untitled trip', updated: num(x.updated, 0, 1e14, Date.now()), stops,
     look: {
