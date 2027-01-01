@@ -1,0 +1,36 @@
+{
+  "paths": { "cache": ".data-cache", "output": "public" },
+
+  "countryGroups": {
+    "Europe": ["AD", "AL", "AT", "AX", "BA", "BE", "BG", "BY", "CH", "CZ", "DE", "DK", "EE", "ES", "FI", "FO", "FR", "GB", "GG", "GI", "GR", "HR", "HU", "IE", "IM", "IS", "IT", "JE", "LI", "LT", "LU", "LV", "MC", "MD", "ME", "MK", "MT", "NL", "NO", "PL", "PT", "RO", "RS", "RU", "SE", "SI", "SJ", "SK", "SM", "UA", "VA", "XK"]
+  },
+
+  "regions": [
+    {
+      "id": "eu",
+      "name": "Europe",
+      "countries": ["Europe", "TR", "CY", "GE"],
+      "box": [-26, 34, 46, 72],
+      "imageryBox": [-25, 34, 45, 72],
+      "coarseBorders": ["AX", "BY", "GE", "RU", "SJ"]
+    },
+    {
+      "id": "sa",
+      "name": "Chile and Argentina",
+      "countries": ["CL", "AR"],
+      "box": [-76, -56, -53, -17]
+    }
+  ],
+
+  "imagery": { "month": "july", "sentinel": true, "detailLevel": 7 },
+
+  "network": { "roads": ["motorway", "trunk", "primary"], "rail": true, "ferries": true },
+
+  "places": {
+    "worldMinPopulation": 5000,
+    "everySettlement": ["Europe", "TR", "CY", "AR"],
+    "limits": { "RU": [19, -90, 60, 90] },
+    "airports": true,
+    "nationalParks": true
+  }
+}

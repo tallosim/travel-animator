@@ -1,0 +1,11 @@
+node_modules
+dist
+.data-cache
+.DS_Store
+*.local
+.claude/settings.local.json
+.claude/.cc-writes
+.env
+
+# Map and place data: generated from data.config.json with `npm run data`
+/public

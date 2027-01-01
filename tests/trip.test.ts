@@ -1,0 +1,166 @@
+import { readFileSync } from 'node:fs';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { countries, countryAt, loadPlaces, loadSmall, parseCoords, search, stopName } from '../src/data/places';
+import { angle, km, slerp, toVec, type LonLat } from '../src/engine/geo';
+import { buildLegs } from '../src/engine/routes';
+import { buildTimeline } from '../src/engine/timeline';
+import { DEFAULT_LOOK, fromFile, merge, newTrip, toFile, uid } from '../src/store';
+import { seaRoute } from '../src/data/sea';
+import type { Mode, Stop } from '../src/types';
+
+beforeAll(async () => {
+  vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(new URL(`../public/${url.replace(/^\/+/, '')}`, import.meta.url))));
+  await loadPlaces();
+});
+const stop = (q: string, mode: Mode, more: Partial<Stop> = {}): Stop => ({ id: uid(), mode, place: search(q, [], 1)[0], ...more });
+
+describe('search', () => {
+  it.each([['Budapest', 'HU'], ['CPH', 'DK'], ['Bécs', 'AT'], ['Wien', 'AT'], ['aarhus', 'DK'], ['Ærøskøbing', 'DK'], ['Fonyód', 'HU'], ['Valparaíso', 'CL'], ['San Carlos de Bariloche', 'AR'], ['Győr', 'HU'], ['Portland, Maine', 'US']])('%s', async (q, cc) => {
+    await loadSmall(q);
+    expect(search(q, [], 1)[0]?.cc).toBe(cc);
+  });
+  it.each([
+    ['Iborfia', 'HU'], ['Gyürüs', 'HU'], ['Tunø By', 'DK'], ['Kivik', 'SE'], ['Jukkasjärvi', 'SE'], ['El Chaltén', 'AR'], ['Purmamarca', 'AR'],
+    ['Reine', 'NO'], ['Hallstatt', 'AT'], ['Gimmelwald', 'CH'], ['Giethoorn', 'NL'], ['Oia', 'GR'], ['Monsanto', 'PT'], ['Portmagee', 'IE'], ['Vík í', 'IS'],
+    ['Żabie', 'PL'], ['Ischl', 'AT'], ['Civita di Bagnoregio', 'IT'], ['Rocamadour', 'FR'], ['Theth', 'AL'], ['Uchisar', 'TR'],
+  ])('knows the village %s', async (q, cc) => {
+    await loadSmall(q);
+    expect(search(q, [], 40).some((p) => p.cc === cc)).toBe(true);
+  });
+  it('never offers the same village twice', async () => {
+    for (const q of ['fjäll', 'fjällb', 'neustadt', 'berga', 'san antonio', 'nov']) {
+      await loadSmall(q);
+      const ids = search(q, [], 200).map((p) => `${p.kind}|${p.code ?? ''}|${p.name}|${p.lat},${p.lon}`);
+      expect(new Set(ids).size, q).toBe(ids.length);
+    }
+  });
+  it('keeps big cities first', async () => {
+    for (const [q, name] of [['par', 'Paris'], ['lond', 'London'], ['budap', 'Budapest'], ['berl', 'Berlin'], ['mosc', 'Moscow'], ['copenh', 'Copenhagen']]) { await loadSmall(q); expect(search(q, [], 1)[0].name, q).toBe(name); }
+  });
+  it.each([['Torres del Paine', 'CL'], ['Hortobágyi Nemzeti Park', 'HU'], ['Thy National Park', 'DK'], ['Mols Bjerge', 'DK'], ['Yosemite', 'US']])('finds the national park %s', (q, cc) => {
+    expect(search(q, []).some((p) => p.kind === 'park' && p.cc === cc)).toBe(true);
+  });
+  it.each([['BUD', 'Budapest Airport'], ['GRU', 'São Paulo Guarulhos Airport'], ['USH', 'Ushuaia Airport'], ['LHR', 'London Heathrow Airport'], ['BRU', 'Brussels Airport'], ['MXP', 'Milan Malpensa Airport'], ['CPH', 'Copenhagen Airport'], ['AAR', 'Aarhus Airport'], ['CDG', 'Paris Charles de Gaulle Airport'], ['FRA', 'Frankfurt Airport']])('calls %s %s', (code, name) => {
+    expect(stopName(stop(code, 'plane'))).toBe(name);
+  });
+  it('keeps a name the user typed', () => expect(stopName(stop('BUD', 'plane', { label: 'Home' }))).toBe('Home'));
+  it('reads coordinates', () => {
+    expect(parseCoords('47.5, 19.04')).toEqual({ lat: 47.5, lon: 19.04 });
+    expect(parseCoords('-33.45 -70.66')).toEqual({ lat: -33.45, lon: -70.66 });
+    expect(parseCoords('99, 10')).toBeNull();
+    expect(parseCoords('Paris')).toBeNull();
+  });
+  it('finds the country of a point', () => {
+    expect([countryAt(19.04, 47.5), countryAt(12.57, 55.68), countryAt(-70.65, -33.46), countryAt(-30, 40)]).toEqual(['HU', 'DK', 'CL', '']);
+  });
+});
+
+describe('sea routes stay on the water', () => {
+  const land = () => [...countries.values()].map((c) => c.polys);
+  it.each<[string, LonLat, LonLat, number, number]>([
+    ['Copenhagen - Oslo', [12.5655, 55.6759], [10.7461, 59.9127], 480, 620], ['Barcelona - Palma', [2.159, 41.3888], [2.6502, 39.5694], 200, 270],
+    ['Buenos Aires - Montevideo', [-58.3772, -34.6132], [-56.1882, -34.9033], 190, 260], ['Lisbon - Athens', [-9.1333, 38.7167], [23.7162, 37.9795], 2900, 3900],
+  ])('%s', (_n, a, b, lo, hi) => {
+    const r = seaRoute(a, b, land())!;
+    const len = r.slice(1).reduce((s, q, i) => s + km(r[i], q), 0);
+    expect(len).toBeGreaterThan(lo);
+    expect(len).toBeLessThan(hi);
+    // Away from the ports, hardly any sample may be on land.
+    let wet = 0, all = 0;
+    for (let i = 2; i < r.length - 1; i++) for (let k = 0; k < 20; k++) {
+      const x = r[i - 1][0] + ((r[i][0] - r[i - 1][0]) * k) / 20, y = r[i - 1][1] + ((r[i][1] - r[i - 1][1]) * k) / 20;
+      all++; if (!countryAt(x, y)) wet++;
+    }
+    expect(wet / all).toBeGreaterThan(0.93);
+  }, 20_000);
+});
+
+describe('timeline', () => {
+  const make = async (stops: Stop[]) => { const legs = await buildLegs(stops); return { legs, tl: buildTimeline(stops, legs, DEFAULT_LOOK) }; };
+  it('moves the camera smoothly and always ends', async () => {
+    const stops = [stop('Budapest', 'car'), stop('Vienna', 'train'), stop('Linz', 'car', { via: true }), stop('Munich', 'car'), stop('JFK', 'plane'), stop('Auckland', 'plane'), stop('Auckland', 'hike')];
+    const { tl, legs } = await make(stops);
+    expect(legs).toHaveLength(6);
+    expect(tl.duration).toBeGreaterThan(10);
+    let prev = tl.camera(0);
+    for (let t = 1 / 60; t <= tl.duration; t += 1 / 60) {
+      const c = tl.camera(t);
+      expect(Number.isFinite(c.dist + c.pitch + c.target.x + c.target.y + c.target.z)).toBe(true);
+      // Per frame, neither the view nor the zoom may jump: under a fifteenth of the picture.
+      expect(angle(c.target, prev.target) / Math.min(1.5, c.dist * 0.54), `turn at ${t.toFixed(2)}`).toBeLessThan(1 / 15);
+      expect(Math.abs(Math.log(c.dist / prev.dist)), `zoom at ${t.toFixed(2)}`).toBeLessThan(0.16);
+      prev = c;
+    }
+  });
+  it('copes with empty and single-stop trips and repeated places', async () => {
+    expect((await make([])).tl.duration).toBe(0);
+    expect((await make([stop('Budapest', 'car')])).tl.duration).toBeGreaterThan(2);
+    const again = await make([stop('Budapest', 'car'), stop('Budapest', 'car'), stop('Budapest', 'train')]);
+    for (let t = 0; t < again.tl.duration; t += 0.1) expect(Number.isFinite(again.tl.camera(t).target.x)).toBe(true);
+  });
+  it('fans out repeated flights', async () => {
+    const { legs } = await make([stop('Budapest', 'car'), stop('London', 'plane'), stop('Budapest', 'plane'), stop('London', 'plane')]);
+    const mid = legs.map((l) => l.ground[Math.floor(l.ground.length / 2)]);
+    expect(angle(mid[0], mid[1])).toBeGreaterThan(0.002);
+    expect(angle(mid[0], mid[2])).toBeGreaterThan(angle(mid[0], mid[1]));
+  });
+});
+
+describe('trip files', () => {
+  const trip = () => newTrip('Tour', [stop('Budapest', 'car', { label: 'Home' }), stop('CPH', 'plane')]);
+  it('survive a round trip', () => {
+    const t = trip();
+    t.look.water = 'satellite';
+    const back = fromFile(toFile({ trips: [t], places: [] })).trips[0];
+    const bare = (s: Stop[]) => s.map(({ id: _, ...r }) => r);
+    expect({ ...back, stops: bare(back.stops) }).toEqual({ ...t, stops: bare(t.stops) });
+  });
+  it('never overwrite a trip that is already here', () => {
+    const t = trip(), { bundle, open } = merge({ trips: [t], places: [] }, fromFile(toFile({ trips: [{ ...t, name: 'Other' }], places: [] })));
+    expect(bundle.trips).toHaveLength(2);
+    expect(bundle.trips.find((x) => x.id === t.id)?.name).toBe('Tour');
+    expect(open).not.toBe(t.id);
+  });
+  it('reject other files and drop broken stops', () => {
+    expect(() => fromFile('hello')).toThrow(/not valid JSON/);
+    expect(() => fromFile('{"a":1}')).toThrow(/Travel Animator/);
+    const bad = JSON.stringify({ app: 'travel-animator', trips: [{ name: 5, stops: [{ place: { name: 'X', lat: 200, lon: 0 } }, { mode: 'rocket', place: { name: 'Ok', lat: 1, lon: 2 } }], look: { speed: 'fast', color: 'url(x)' } }] });
+    const t = fromFile(bad).trips[0];
+    expect(t.stops).toHaveLength(1);
+    expect(t.stops[0].mode).toBe('car');
+    expect(t.look).toEqual(DEFAULT_LOOK);
+  });
+});
+
+describe('country shapes', () => {
+  it.each(['DK', 'HU', 'AT', 'CL', 'AR', 'US', 'CN'])('%s holds its capital and only lines on land', async (cc) => {
+    const { loadShape, inRing } = await import('../src/data/places');
+    const capital = { DK: [12.57, 55.68], HU: [19.04, 47.5], AT: [16.37, 48.21], CL: [-70.65, -33.45], AR: [-58.4, -34.61], US: [-77.04, 38.9], CN: [116.4, 39.9] }[cc]!;
+    const s = await loadShape(cc);
+    expect(s.areas.some((a) => inRing(capital[0], capital[1], a.r[0]))).toBe(true);
+    const border = s.areas.flatMap((a) => a.l).reduce((t, l) => { for (let i = 2; i < l.length; i += 2) t += km([l[i - 2], l[i - 1]], [l[i], l[i + 1]]); return t; }, 0);
+    // Denmark borders on land over 67 km, Hungary over about 2,200 km.
+    const [lo, hi] = { DK: [40, 130], HU: [1900, 2700], AT: [2200, 3100], CL: [5500, 11000], AR: [8000, 15000], US: [7000, 16000], CN: [17000, 32000] }[cc]!;
+    expect(border).toBeGreaterThan(lo);
+    expect(border).toBeLessThan(hi);
+  });
+});
+
+describe('slerp', () => {
+  it.each([0.0001, 0.002, 0.005, 0.05, 1, 60, 179])('stays between two points %s degrees apart', (gap) => {
+    const a = toVec(10, 56), b = toVec(10 + gap, 56), whole = angle(a, b);
+    for (const t of [0.25, 0.5, 0.75]) {
+      const p = slerp(a, b, t);
+      expect(angle(a, p) / whole).toBeCloseTo(t, 3);
+      expect(angle(p, b) / whole).toBeCloseTo(1 - t, 3);
+    }
+  });
+  it('draws short drives without kinks', async () => {
+    const at = (lat: number, lon: number): Stop => ({ id: uid(), mode: 'car', place: { name: 'x', cc: 'DK', lat, lon, kind: 'city' } });
+    const [leg] = await buildLegs([at(56.1567, 10.2108), at(56.3, 10.619)]);
+    for (let i = 6; i < leg.ground.length - 4; i++) { // the ends turn off the road towards the stop
+      const u = leg.ground[i - 1].clone().sub(leg.ground[i - 2]), v = leg.ground[i].clone().sub(leg.ground[i - 1]);
+      expect(u.angleTo(v), `corner at point ${i}`).toBeLessThan(0.45);
+    }
+  });
+});

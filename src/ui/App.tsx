@@ -1,0 +1,159 @@
+import { Copy, Download, FilePlus2, Film, FolderDown, Pencil, Trash2, Upload } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { countryAt, loadPlaces, stopName } from '../data/places';
+import { km } from '../engine/geo';
+import { CREDIT, TripRenderer, type Scene } from '../engine/renderer';
+import { download, fileName, fromFile, merge, newTrip, toFile, uid, useLibrary } from '../store';
+import type { Place, Stop } from '../types';
+import { ExportDialog } from './ExportDialog';
+import { LookPanel } from './LookPanel';
+import { Flag } from './modes';
+import { PlaceDialog, draftOf, type Draft, type Purpose } from './PlaceDialog';
+import { PlaceSearch } from './PlaceSearch';
+import { Stage, type StageHandle } from './Stage';
+import { StopList } from './StopList';
+
+export function App() {
+  const lib = useLibrary(), { trip, trips, update, places } = lib;
+  const [renderer, setRenderer] = useState<TripRenderer | null>(null), [fatal, setFatal] = useState<string | null>(null);
+  const [scene, setScene] = useState<Scene | null>(null), [routing, setRouting] = useState(false);
+  const [tab, setTab] = useState<'route' | 'look' | 'places'>('route');
+  const [notice, setNotice] = useState<{ text: string; bad?: boolean; undo?: () => void } | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null), [target, setTarget] = useState<{ stop: string; purpose: Purpose } | null>(null), // the stop the form is about, if any
+    [picking, setPicking] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false), [exporting, setExporting] = useState(false);
+  const stage = useRef<StageHandle>(null), file = useRef<HTMLInputElement>(null), end = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let r: TripRenderer;
+    try { r = new TripRenderer(document.createElement('canvas')); } catch { setFatal('This browser cannot draw 3D graphics (WebGL). Try the latest Chrome, Edge, Safari or Firefox.'); return; }
+    if (import.meta.env.DEV) Object.assign(window, { renderer: r });
+    Promise.all([loadPlaces(), r.init()]).then(() => setRenderer(r), (e) => setFatal(`The map data could not be loaded. ${e instanceof Error ? e.message : e}`));
+  }, []);
+
+  const { stops, look } = trip;
+  useEffect(() => {
+    if (!renderer || exporting) return;
+    setRouting(true);
+    renderer.setTrip(stops, look).then((s) => { if (s) { setScene(s); setRouting(false); } }, (e) => { setRouting(false); setNotice({ text: `The routes could not be worked out. ${e instanceof Error ? e.message : e}`, bad: true }); });
+  }, [renderer, stops, look, exporting]);
+
+  const say = useCallback((text: string, more: { bad?: boolean; undo?: () => void } = {}) => setNotice({ text, ...more }), []);
+  useEffect(() => { if (notice) { const h = setTimeout(() => setNotice(null), notice.undo || notice.bad ? 9000 : 4000); return () => clearTimeout(h); } }, [notice]);
+
+  /** The parts of a search result worth storing with the trip. */
+  const keep = ({ name, cc, lat, lon, region, kind, code }: Place): Place => ({ name, cc: cc || countryAt(lon, lat), lat, lon, kind, ...(region && { region }), ...(code && { code }) });
+  const replaceStop = (id: string, place: Place) => {
+    const old = stops.find((s) => s.id === id);
+    if (!old) return;
+    // A name typed for the old place would be wrong for the new one.
+    update((t) => ({ stops: t.stops.map((s) => (s.id === id ? { ...s, place: keep(place), label: undefined } : s)) }));
+    say(`Changed ${stopName(old)} to ${stopName({ ...old, place, label: undefined })}.`, { undo: () => update((t) => ({ stops: t.stops.map((s) => (s.id === id ? old : s)) })) });
+  };
+  const moveStop = (id: string, { lat, lon, cc }: Place) => {
+    const old = stops.find((s) => s.id === id);
+    if (!old) return;
+    update((t) => ({ stops: t.stops.map((s) => (s.id === id ? { ...s, place: { ...s.place, lat, lon, cc } } : s)) }));
+    say(`Moved ${stopName(old)} to ${lat.toFixed(4)}, ${lon.toFixed(4)}.`, { undo: () => update((t) => ({ stops: t.stops.map((s) => (s.id === id ? { ...s, place: old.place } : s)) })) });
+  };
+  const addStop = (place: Place) => {
+    update((t) => {
+      const last = t.stops[t.stops.length - 1];
+      const far = last ? km([last.place.lon, last.place.lat], [place.lon, place.lat]) : 0;
+      // A first guess: fly between airports and over long distances, else carry on over land as before.
+      const flying = far > 1200 || (last?.place.kind === 'airport' && place.kind === 'airport');
+      const overland = t.stops.length > 1 && ['train', 'bus', 'car'].includes(last.mode);
+      const mode: Stop['mode'] = flying ? 'plane' : overland ? last.mode : 'car';
+      return { stops: [...t.stops, { id: uid(), mode, place: keep(place) }] };
+    });
+    setTimeout(() => end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60);
+  };
+  const closeDraft = () => { setDraft(null); setTarget(null); setPicking(false); };
+
+  const removeTrip = () => {
+    const at = trips.indexOf(trip), rest = trips.filter((t) => t !== trip);
+    lib.setTrips(rest.length ? rest : [newTrip()]);
+    if (rest.length) lib.open(rest[Math.max(0, at - 1)].id);
+    say(`Deleted “${trip.name}”.`, { undo: () => { lib.setTrips((all) => [trip, ...all.filter((t) => t.stops.length || t.name !== 'New trip')]); lib.open(trip.id); } });
+  };
+  const addTrip = (t = newTrip()) => { lib.setTrips((all) => [t, ...all]); lib.open(t.id); setTab('route'); };
+  const save = (all: boolean) => {
+    const used = new Set(stops.map((s) => `${s.place.name}|${s.place.lat}`));
+    const data = toFile(all ? { trips, places } : { trips: [trip], places: places.filter((p) => used.has(`${p.name}|${p.lat}`)) });
+    download(new Blob([data], { type: 'application/json' }), all ? 'travel-animator-backup.json' : `${fileName(trip.name)}.trip.json`);
+  };
+  const upload = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const got = fromFile(await f.text()), { bundle, open } = merge({ trips, places }, got);
+      lib.setTrips(bundle.trips); lib.setPlaces(bundle.places);
+      if (open) lib.open(open);
+      say(got.trips.length === 1 ? `Opened “${got.trips[0].name}”.` : `Added ${got.trips.length} trips and ${got.places.length} places.`);
+    } catch (e) { say(e instanceof Error ? e.message : 'This file could not be read.', { bad: true }); }
+  };
+
+  if (fatal) return <div className="splash" role="alert"><h1>Travel Animator</h1><p>{fatal}</p></div>;
+  if (!renderer) return <div className="splash" role="status"><h1>Travel Animator</h1><p>Loading the map…</p></div>;
+  const pinLat = parseFloat(draft?.lat ?? ''), pinLon = parseFloat(draft?.lon ?? '');
+
+  return (
+    <div className="app" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); void upload(e.dataTransfer.files[0]); } }}>
+      <aside inert={exporting}>
+        <div className="trip">
+          <div className="row">
+            <select aria-label="Open trip" value={trip.id} onChange={(e) => lib.open(e.target.value)}>{trips.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+            <button className="icon" title="New trip" aria-label="New trip" onClick={() => addTrip()}><FilePlus2 size={17} /></button>
+            <button className="icon" title="Duplicate trip" aria-label="Duplicate trip" onClick={() => addTrip({ ...structuredClone(trip), id: uid(), name: `${trip.name} copy`, updated: Date.now() })}><Copy size={16} /></button>
+            <button className="icon danger" title="Delete trip" aria-label="Delete trip" onClick={removeTrip}><Trash2 size={16} /></button>
+          </div>
+          <input className="title" aria-label="Trip name" value={trip.name} maxLength={80} onChange={(e) => update(() => ({ name: e.target.value }))} />
+          <div className="row files">
+            <button className="soft" onClick={() => save(false)}><Download size={14} />Download</button>
+            <button className="soft" onClick={() => file.current?.click()}><Upload size={14} />Upload</button>
+            <button className="soft" onClick={() => save(true)} title="All trips and your own places in one file"><FolderDown size={14} />Back up all</button>
+            <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
+          </div>
+          {lib.saveError && <p className="error" role="alert">{lib.saveError}</p>}
+        </div>
+        {draft ? (
+          <div className="scroll"><PlaceDialog draft={draft} purpose={target?.purpose ?? 'new'} picking={picking} onDraft={setDraft} onPickMap={() => setPicking(!picking)} onClose={closeDraft}
+            onSave={(p, add) => { if (target?.purpose === 'move') { moveStop(target.stop, p); closeDraft(); return; } lib.setPlaces((all) => (all.some((x) => x.id === p.id) ? all.map((x) => (x.id === p.id ? p : x)) : [...all, p])); if (add && target) { replaceStop(target.stop, p); setTab('route'); closeDraft(); return; } if (add) { addStop(p); setTab('route'); } closeDraft(); say(add ? `Added ${p.name} to the trip.` : `Saved ${p.name}. Find it by name in the search.`); }} /></div>
+        ) : (
+          <>
+            <nav role="tablist">{([['route', 'Route'], ['look', 'Look'], ['places', 'My places']] as const).map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}</button>)}</nav>
+            <div className="scroll">
+              {tab === 'route' && (
+                <>
+                  {!stops.length && <p className="hint">Where does the trip start? Search for a city, an airport code like CPH, or paste coordinates.</p>}
+                  <StopList stops={stops} legs={scene?.legs ?? null} look={look} custom={places} onReplace={replaceStop} onCreate={(d, id) => { setTarget({ stop: id, purpose: 'replace' }); setDraft(draftOf(d)); }}
+                    onMove={(s) => { setTarget({ stop: s.id, purpose: 'move' }); setDraft({ ...draftOf({ lat: s.place.lat, lon: s.place.lon, cc: s.place.cc }), name: stopName(s), auto: true }); setPicking(true); }} onChange={(s) => update(() => ({ stops: s }))}
+                    onSeek={(i) => { const tl = scene?.timeline; if (tl && tl.arrive[i] !== undefined) stage.current?.seek(tl.arrive[i] + 0.3); }} />
+                  <div ref={end} className="tail" />
+                </>
+              )}
+              {tab === 'look' && <LookPanel look={look} onChange={(l) => update((t) => ({ look: { ...t.look, ...l } }))} />}
+              {tab === 'places' && (
+                <div className="mine">
+                  {!places.length && <p className="hint">Places you add yourself, like a cabin, a trailhead or a campsite, are kept here and show up in the search.</p>}
+                  {places.map((p) => (
+                    <div className="stop" key={p.id}><Flag cc={p.cc} /><button className="name" onClick={() => { addStop(p); setTab('route'); }} title="Add to the trip"><b>{p.name}</b><small>{p.lat.toFixed(4)}, {p.lon.toFixed(4)}</small></button>
+                      <button className="icon" aria-label={`Edit ${p.name}`} onClick={() => setDraft(draftOf(p))}><Pencil size={15} /></button>
+                      <button className="icon danger" aria-label={`Delete ${p.name}`} onClick={() => { lib.setPlaces((all) => all.filter((x) => x.id !== p.id)); say(`Deleted ${p.name}.`, { undo: () => lib.setPlaces((all) => [...all, p]) }); }}><Trash2 size={15} /></button></div>
+                  ))}
+                  <button className="soft wide" onClick={() => setDraft(draftOf({}))}>Add a place</button>
+                </div>
+              )}
+            </div>
+            {tab === 'route' && <div className="add"><PlaceSearch custom={places} placeholder={stops.length ? 'Add the next stop' : 'Add the first stop'} onPick={addStop} onCreate={(d) => setDraft(draftOf(d))} /></div>}
+          </>
+        )}
+        <footer>{CREDIT.replace(/\s+·\s+/g, ' · ')} · OurAirports</footer>
+      </aside>
+      <Stage ref={stage} renderer={renderer} look={look} scene={scene} routing={routing} exporting={exporting}
+        pick={picking && draft ? { at: Number.isFinite(pinLat) && Number.isFinite(pinLon) ? [pinLon, pinLat] : null, onPick: ([lon, lat]) => setDraft((d) => d && { ...draftOf({ lat, lon }), id: d.id, name: d.name, cc: countryAt(lon, lat) || (target?.purpose === 'move' ? d.cc : '') }) } : null} />
+      <button className="primary go" disabled={stops.length < 1 || routing || picking} onClick={() => { stage.current?.pause(); setExportOpen(true); }}><Film size={16} />Export</button>
+      {exportOpen && <ExportDialog trip={trip} renderer={renderer} onBusy={setExporting} onClose={() => setExportOpen(false)} />}
+      {notice && <div className={`toast${notice.bad ? ' bad' : ''}`} role={notice.bad ? 'alert' : 'status'}>{notice.text}{notice.undo && <button className="link" onClick={() => { notice.undo!(); setNotice(null); }}>Undo</button>}</div>}
+    </div>
+  );
+}

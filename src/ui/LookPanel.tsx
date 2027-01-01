@@ -1,0 +1,46 @@
+import type { Aspect, Look } from '../types';
+
+const SHAPES: { id: Aspect; label: string; w: number; h: number }[] = [
+  { id: '1:1', label: 'Square', w: 20, h: 20 }, { id: '9:16', label: 'Story', w: 14, h: 25 }, { id: '4:5', label: 'Portrait', w: 18, h: 22 }, { id: '16:9', label: 'Wide', w: 28, h: 16 },
+];
+const COLORS = ['#2f86ff', '#ff5a5f', '#ffb020', '#2fc98a', '#b06bff', '#ffffff'];
+
+export function LookPanel({ look, onChange }: { look: Look; onChange(l: Partial<Look>): void }) {
+  const range = (label: string, key: 'speed' | 'hold' | 'vehicleSize', min: number, max: number, step: number, unit: string) => (
+    <label className="slider"><span>{label}<output>{look[key].toFixed(step < 0.1 ? 2 : 1)}{unit}</output></span>
+      <input type="range" min={min} max={max} step={step} value={look[key]} onChange={(e) => onChange({ [key]: +e.target.value })} /></label>
+  );
+  const toggle = (label: string, key: 'highlight' | 'countryNames' | 'counter' | 'summary') => (
+    <label className="check"><input type="checkbox" checked={look[key]} onChange={(e) => onChange({ [key]: e.target.checked })} /><span>{label}</span></label>
+  );
+  return (
+    <div className="look">
+      <fieldset><legend>Shape</legend>
+        <div className="shapes" role="radiogroup" aria-label="Video shape">
+          {SHAPES.map((s) => <button key={s.id} role="radio" aria-checked={look.aspect === s.id} onClick={() => onChange({ aspect: s.id })}><i style={{ width: s.w, height: s.h }} />{s.label}<small>{s.id}</small></button>)}
+        </div>
+      </fieldset>
+      <fieldset><legend>Route colour</legend>
+        <div className="colors">
+          {COLORS.map((c) => <button key={c} style={{ background: c }} aria-label={`Colour ${c}`} aria-pressed={look.color === c} onClick={() => onChange({ color: c })} />)}
+          <input type="color" aria-label="Pick another colour" value={look.color} onChange={(e) => onChange({ color: e.target.value })} />
+        </div>
+      </fieldset>
+      <fieldset><legend>Water</legend>
+        <div className="seg" role="radiogroup" aria-label="Water colour">{([['blue', 'Bright blue'], ['satellite', 'Satellite']] as const).map(([id, name]) => <button key={id} role="radio" aria-checked={look.water === id} onClick={() => onChange({ water: id })}>{name}</button>)}</div>
+      </fieldset>
+      <fieldset><legend>Pace</legend>
+        {range('Speed', 'speed', 0.5, 3, 0.25, '×')}
+        {range('Time at each stop', 'hold', 0, 4, 0.1, ' s')}
+        {range('Vehicle size', 'vehicleSize', 0.5, 2, 0.1, '×')}
+      </fieldset>
+      <fieldset><legend>Show</legend>
+        {toggle('Highlight countries', 'highlight')}
+        {toggle('Country names', 'countryNames')}
+        {toggle('Distance counter', 'counter')}
+        {toggle('Totals at the end', 'summary')}
+        <div className="seg" role="radiogroup" aria-label="Units">{(['km', 'mi'] as const).map((u) => <button key={u} role="radio" aria-checked={look.units === u} onClick={() => onChange({ units: u })}>{u === 'km' ? 'Kilometres' : 'Miles'}</button>)}</div>
+      </fieldset>
+    </div>
+  );
+}
