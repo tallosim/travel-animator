@@ -170,7 +170,7 @@ export function makeVehicle(mode: Mode, accent: string): Vehicle {
   else if (mode === 'car') { cars = [car()]; size = 0.105; }
   else if (mode === 'bus') { cars = [bus(accent)]; size = 0.13; }
   else if (mode === 'ferry') { cars = [ferry(accent)]; size = 0.15; }
-  else if (mode === 'train') { cars = [trainCar(accent, 1), trainCar(accent, 0), trainCar(accent, 0), trainCar(accent, -1)]; size = 0.075; spacing = 1.02; }
+  else if (mode === 'train') { cars = [trainCar(accent, 1), trainCar(accent, 0), trainCar(accent, -1)]; size = 0.075; spacing = 1.02; }
   else { const h = hiker(accent); cars = [h.g]; size = 0.085; animate = h.animate; }
   root.add(...cars);
   return { root, cars, spacing, size, animate };
