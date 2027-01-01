@@ -36,6 +36,7 @@ const STEPS = [
   { id: 'boundaries', stage: 'fetch', file: 'fetch-boundaries', what: 'exact country areas', needs: [], when: regions.some((r) => r.exactBorders.length) },
   { id: 'places', stage: 'build', file: 'build-places', what: 'place search and flags', needs: [] },
   { id: 'network', stage: 'build', file: 'build-network', what: 'routing graphs', needs: [] },
+  { id: 'rivers', stage: 'build', file: 'build-rivers', what: 'rivers for boat trips', needs: [], when: regions.length > 0 && network.ferries },
   { id: 'ocean', stage: 'build', file: 'split-ocean', what: 'sea shapes', needs: [] },
   { id: 'textures', stage: 'build', file: 'build-textures', what: 'world map', needs: ['ocean'] },
   { id: 'detail', stage: 'build', file: 'build-detail', what: 'detailed map', needs: ['textures'] },

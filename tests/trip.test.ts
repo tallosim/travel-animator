@@ -6,12 +6,15 @@ import { buildLegs, type Leg } from '../src/engine/routes';
 import { sameMoment } from '../src/engine/moment';
 import { buildTimeline } from '../src/engine/timeline';
 import { DEFAULT_LOOK, fromFile, merge, newTrip, toFile, uid } from '../src/store';
+import sharp from 'sharp';
+import { boatRoute, source } from '../src/data/boat';
 import { seaRoute } from '../src/data/sea';
 import { insert, moveTo, nudge, passes, paste, range } from '../src/stops';
 import type { Mode, Stop } from '../src/types';
 
 beforeAll(async () => {
   vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(new URL(`../public/${url.replace(/^\/+/, '')}`, import.meta.url))));
+  source.alpha = async (key) => new Uint8Array(await sharp(readFileSync(new URL(`../public/earth/${key}.webp`, import.meta.url))).extractChannel(3).raw().toBuffer());
   await loadPlaces();
 });
 const stop = (q: string, mode: Mode, more: Partial<Stop> = {}): Stop => ({ id: uid(), mode, place: search(q, [], 1)[0], ...more });
@@ -266,4 +269,20 @@ describe('the preview after a change', () => {
     expect(sameMoment(a, b, a.timeline.duration)).toBeCloseTo(b.timeline.duration, 6);
     for (let t = 0; t <= a.timeline.duration; t += 0.37) expect(sameMoment(a, a, t)).toBeCloseTo(t, 6);
   });
+});
+
+describe('boat trips on inland waters', () => {
+  it.each<[string, LonLat, LonLat, number, number, LonLat[]]>([
+    // The Telemark canal is 105 km long and goes by Ulefoss, Lunde and Kviteseid.
+    ['Skien - Dalen', [9.609, 59.2096], [8.0049, 59.445], 95, 118, [[9.266, 59.282], [9.1, 59.3], [8.49, 59.4]]],
+    ['Passau - Vienna', [13.4637, 48.5748], [16.3738, 48.2082], 270, 330, [[14.29, 48.31], [15.6, 48.4]]],
+    ['Siófok - Keszthely', [18.058, 46.904], [17.2433, 46.7681], 60, 80, []],
+    ['Como - Bellagio', [9.0832, 45.8081], [9.2575, 45.9873], 22, 34, []],
+  ])('%s', async (_n, a, b, lo, hi, via) => {
+    const r = (await boatRoute(a, b))!;
+    const len = r.line.slice(1).reduce((s, q, i) => s + km(r.line[i], q), 0);
+    expect(len).toBeGreaterThan(lo);
+    expect(len).toBeLessThan(hi);
+    for (const p of via) expect(Math.min(...r.line.flatMap((q, i) => (i ? [0, 0.25, 0.5, 0.75].map((t) => km([r.line[i - 1][0] + (q[0] - r.line[i - 1][0]) * t, r.line[i - 1][1] + (q[1] - r.line[i - 1][1]) * t], p)) : []))), `passes ${p}`).toBeLessThan(3);
+  }, 20_000);
 });

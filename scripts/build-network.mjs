@@ -11,7 +11,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { CACHE, OUTPUT, config } from './config.mjs';
 
-const IN = `${CACHE}osm-tiles/`, FINE = `${CACHE}osm-tiles-9/`, OUT = `${OUTPUT}data/`;
+const IN = `${CACHE}osm-tiles/`, FINE = `${CACHE}osm-fine/`, OUT = `${OUTPUT}data/`;
 const EXT = 4096, WORLD = 256 * EXT; // one unit is ~25 m at 50 degrees north
 const MERGE = 5, SNAP = 12, SIMPLIFY = 3;
 const FERRY = 4, SECONDARY = 5;

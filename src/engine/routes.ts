@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { boatRoute } from '../data/boat';
 import { FERRY_COSTS, RAIL_COSTS, ROAD_COSTS, loadNetwork } from '../data/network';
 import { countries, waterBetween } from '../data/places';
 import { seaRoute } from '../data/sea';
@@ -75,6 +76,9 @@ async function track(a: Place, b: Place, mode: Mode, repeat: number): Promise<{ 
     if (mode === 'ferry') {
       const line = net?.route(from, to, FERRY_COSTS, 25);
       if (line && lengthOf(line) < 2.5 * km(from, to) + 20) return mapped(line);
+      // Over lakes, rivers and along the coast. Long voyages are left to the sea router.
+      const boat = km(from, to) < 450 ? await boatRoute(from, to).catch(() => null) : null;
+      if (boat && boat.land < 3 + 0.08 * boat.km && boat.km < 4 * km(from, to) + 20) return mapped(boat.line);
       const sea = seaRoute(from, to, [...countries.values()].map((c) => c.polys));
       if (sea) return mapped(sea);
     } else {

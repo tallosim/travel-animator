@@ -1,8 +1,9 @@
 /**
  * Downloads the main road, rail and ferry network of OpenStreetMap for the configured
  * regions, as vector tiles from OpenFreeMap (weekly OSM builds, made for bulk use).
- * Secondary roads only appear at zoom 9, but short pieces of other roads are missing there, so those
- * come from zoom 8. Only the needed lines are kept, in osm-tiles/ and osm-tiles-9/ of the cache.
+ * Secondary roads and rivers only appear at zoom 9, but short pieces of other roads are missing
+ * there, so those come from zoom 8. Only the needed lines are kept, in osm-tiles/ and osm-fine/ of
+ * the cache.
  * Resumable.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,8 +17,8 @@ const PARALLEL = 8;
 // SEA: tiles out from the coast that are searched for ferry lines only.
 const SETS = [
   { Z: 8, dir: `${CACHE}osm-tiles/`, classes: { motorway: 0, trunk: 1, primary: 2, rail: 3, ferry: 4 }, SEA: 4, mb: 0.064 },
-  ...(config.network.roads.includes('secondary') ? [{ Z: 9, dir: `${CACHE}osm-tiles-9/`, classes: { secondary: 5 }, SEA: 0, mb: 0.07 }] : []),
-]; // build-network.mjs relies on the class numbers
+  ...(config.network.roads.includes('secondary') || config.network.ferries ? [{ Z: 9, dir: `${CACHE}osm-fine/`, classes: { secondary: 5, river: 6 }, SEA: 0, mb: 0.07 }] : []),
+]; // build-network.mjs and build-rivers.mjs rely on the class numbers
 for (const s of SETS) mkdirSync(s.dir, { recursive: true });
 
 const tx = (lon, N) => ((lon + 180) / 360) * N;
@@ -55,11 +56,10 @@ function tilesFor({ box: [w, s, e, n], countries }, N) {
 }
 
 function extract(buf, classes, ferryOnly) {
-  const layer = new VectorTile(new PbfReader(buf)).layers.transportation;
-  const lines = [];
-  for (let i = 0; i < (layer?.length ?? 0); i++) {
+  const layers = new VectorTile(new PbfReader(buf)).layers, lines = [];
+  for (const layer of [layers.transportation, layers.waterway]) for (let i = 0; i < (layer?.length ?? 0); i++) {
     const f = layer.feature(i), p = f.properties;
-    if (!(p.class in classes) || p.service || p.ramp || f.type !== 2) continue;
+    if (!(p.class in classes) || p.service || p.ramp || p.intermittent || f.type !== 2) continue;
     if (ferryOnly && p.class !== 'ferry') continue;
     for (const line of f.loadGeometry()) lines.push([classes[p.class], ...line.flatMap((q) => [q.x, q.y])]);
   }

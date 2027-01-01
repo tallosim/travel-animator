@@ -29,7 +29,7 @@ Use Chrome or Edge for exporting. Other browsers work if they can encode the cho
 ## What to expect from the routes
 
 - **Car, bus, train**: main roads (motorway, trunk, primary, secondary) and railways in Europe, Chile and Argentina. Europe ends at 46° east and includes Turkey and Cyprus. Elsewhere the leg is a direct line, marked "direct" in the list.
-- **Ferry**: a real ferry line if there is one, otherwise the shortest way over water.
+- **Ferry**: a real ferry line if there is one. Otherwise, in the configured regions, the boat finds its own way over lakes, rivers, locks and along the coast, so canal boats and river cruises work too. Long voyages take the shortest way over the sea.
 - **Plane**: great circle. Flying the same pair again fans the lines out.
 - **Hike**: a winding line for illustration. There is no trail data.
 
@@ -82,7 +82,7 @@ After changing the config, run `npm run data` and then `npm run build`. `npm run
 | Airports | OurAirports | Public domain |
 | Places | GeoNames: everywhere above 5,000 people; every settlement in Europe (Russia to the Urals, with Turkey and Cyprus) and Argentina | CC BY 4.0 |
 | National parks | Wikidata | CC0 |
-| Roads, rails, ferries, lakes | OpenStreetMap, through OpenFreeMap / OpenMapTiles vector tiles | ODbL |
+| Roads, rails, ferries, rivers, lakes | OpenStreetMap, through OpenFreeMap / OpenMapTiles vector tiles | ODbL |
 | Coastline | OpenStreetMap, full detail, from osmdata.openstreetmap.de | ODbL |
 | Country borders | OpenStreetMap, through Nominatim (Europe, Chile, Argentina) and Overture Maps (elsewhere, coarser) | ODbL |
 | Country lookup for places | Natural Earth 1:10m | Public domain |
