@@ -14,7 +14,7 @@ const query = `SELECT ?p (SAMPLE(?en) AS ?name) (SAMPLE(?any) AS ?other) (SAMPLE
   FILTER NOT EXISTS { ?p wdt:P576 ?gone }
 } GROUP BY ?p`;
 const res = await fetch('https://query.wikidata.org/sparql', {
-  method: 'POST', headers: { Accept: 'application/sparql-results+json', 'User-Agent': 'travel-animator-setup/1.0', 'Content-Type': 'application/x-www-form-urlencoded' },
+  method: 'POST', headers: { Accept: 'application/sparql-results+json', 'User-Agent': 'traveler-setup/1.0', 'Content-Type': 'application/x-www-form-urlencoded' },
   body: new URLSearchParams({ query }), signal: AbortSignal.timeout(75_000),
 });
 if (!res.ok) throw new Error(`Wikidata: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);

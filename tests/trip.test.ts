@@ -142,7 +142,7 @@ describe('trip files', () => {
   });
   it('reject other files and drop broken stops', () => {
     expect(() => fromFile('hello')).toThrow(/not valid JSON/);
-    expect(() => fromFile('{"a":1}')).toThrow(/Travel Animator/);
+    expect(() => fromFile('{"a":1}')).toThrow(/Traveler/);
     const bad = JSON.stringify({ app: 'travel-animator', trips: [{ name: 5, stops: [{ place: { name: 'X', lat: 200, lon: 0 } }, { mode: 'rocket', place: { name: 'Ok', lat: 1, lon: 2 } }], look: { speed: 'fast', color: 'url(x)' } }] });
     const t = fromFile(bad).trips[0];
     expect(t.stops).toHaveLength(1);

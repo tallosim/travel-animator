@@ -13,6 +13,9 @@ import { PlaceSearch } from './PlaceSearch';
 import { Stage, type StageHandle } from './Stage';
 import { StopList } from './StopList';
 
+const REPO = 'https://github.com/tallosim/travel-animator';
+const GitHubMark = () => <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" /></svg>;
+
 /** A text that follows typing once it pauses, and at once when `key` changes. */
 function useSettled(text: string, key: string): string {
   const [settled, setSettled] = useState({ text, key });
@@ -133,7 +136,7 @@ export function App() {
   const save = (all: boolean) => {
     const used = new Set(stops.map((s) => `${s.place.name}|${s.place.lat}`));
     const data = toFile(all ? { trips, places } : { trips: [trip], places: places.filter((p) => used.has(`${p.name}|${p.lat}`)) });
-    download(new Blob([data], { type: 'application/json' }), all ? 'travel-animator-backup.json' : `${fileName(trip.name)}.trip.json`);
+    download(new Blob([data], { type: 'application/json' }), all ? 'traveler-backup.json' : `${fileName(trip.name)}.trip.json`);
   };
   const upload = async (f: File | undefined) => {
     if (!f) return;
@@ -145,8 +148,8 @@ export function App() {
     } catch (e) { say(e instanceof Error ? e.message : 'This file could not be read.', { bad: true }); }
   };
 
-  if (fatal) return <div className="splash" role="alert"><h1>Travel Animator</h1><p>{fatal}</p></div>;
-  if (!renderer) return <div className="splash" role="status"><h1>Travel Animator</h1><p>Loading the map…</p></div>;
+  if (fatal) return <div className="splash" role="alert"><h1>Traveler</h1><p>{fatal}</p></div>;
+  if (!renderer) return <div className="splash" role="status"><h1>Traveler</h1><p>Loading the map…</p></div>;
   const pinLat = parseFloat(draft?.lat ?? ''), pinLon = parseFloat(draft?.lon ?? '');
 
   return (
@@ -219,7 +222,10 @@ export function App() {
             {tab === 'route' && !selected && <div className="add"><PlaceSearch custom={places} placeholder={stops.length ? 'Add the next stop' : 'Add the first stop'} onPick={addStop} onCreate={(d) => setDraft(draftOf(d))} /></div>}
           </>
         )}
-        <footer>{CREDIT.replace(/\s+·\s+/g, ' · ')} · OurAirports</footer>
+        <footer>
+          <span>{CREDIT.replace(/\s+·\s+/g, ' · ')} · OurAirports</span>
+          <a className="icon" href={REPO} target="_blank" rel="noopener noreferrer" title="Source code on GitHub" aria-label="Source code on GitHub"><GitHubMark /></a>
+        </footer>
       </aside>
       <Stage ref={stage} renderer={renderer} look={look} scene={scene} routing={routing} exporting={exporting}
         pick={picking && draft ? { at: Number.isFinite(pinLat) && Number.isFinite(pinLon) ? [pinLon, pinLat] : null, onPick: ([lon, lat]) => setDraft((d) => d && { ...draftOf({ lat, lon }), id: d.id, name: d.name, cc: countryAt(lon, lat) || (target?.purpose === 'move' ? d.cc : '') }) } : null} />

@@ -1,4 +1,4 @@
-# Travel Animator
+# Traveler
 
 Turns a trip into a video: a satellite globe, a camera that follows a plane, train, car, bus, ferry or hiker, and routes that follow real roads, rails and ferry lines. Everything runs in the browser. There is no server, account or API key.
 

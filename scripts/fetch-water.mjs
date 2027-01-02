@@ -30,7 +30,7 @@ const todo = [...new Map(jobs.map((j) => [j.join('_'), j])).values()].map((j) =>
 plan('coastline (1 file) and lakes', jobs.length + 1, todo.length + (existsSync(SEA.zip) ? 0 : 1), todo.length * 0.076 + (existsSync(SEA.zip) ? 0 : SEA.mb));
 const sea = (async () => {
   if (existsSync(SEA.zip)) return;
-  const res = await fetch(SEA.url, { headers: { 'User-Agent': 'travel-animator-setup/1.0' } });
+  const res = await fetch(SEA.url, { headers: { 'User-Agent': 'traveler-setup/1.0' } });
   if (!res.ok) throw new Error(`sea: HTTP ${res.status}`);
   await pipeline(Readable.fromWeb(res.body), createWriteStream(`${SEA.zip}.part`));
   renameSync(`${SEA.zip}.part`, SEA.zip);
@@ -52,7 +52,7 @@ let bytes = 0, failed = 0;
 await Promise.all(Array.from({ length: 12 }, async () => {
   for (let t; (t = todo.shift()); ) for (let attempt = 0; ; attempt++) {
     try {
-      const res = await fetch(template.replace('{z}', t.j[0]).replace('{x}', t.j[1]).replace('{y}', t.j[2]), { headers: { 'User-Agent': 'travel-animator-setup/1.0' }, signal: AbortSignal.timeout(30_000) });
+      const res = await fetch(template.replace('{z}', t.j[0]).replace('{x}', t.j[1]).replace('{y}', t.j[2]), { headers: { 'User-Agent': 'traveler-setup/1.0' }, signal: AbortSignal.timeout(30_000) });
       if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
       const buf = res.status === 404 ? null : new Uint8Array(await res.arrayBuffer());
       bytes += buf?.length ?? 0;

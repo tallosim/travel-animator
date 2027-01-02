@@ -21,7 +21,7 @@ console.log(`${Object.keys(files).length} files, ${todo.length} to download`);
 await Promise.all(Array.from({ length: 4 }, async () => {
   for (let job; (job = todo.shift()); ) {
     const [file, [url]] = job, path = CACHE + file;
-    const res = await fetch(url, { headers: { 'User-Agent': 'travel-animator-setup/1.0' } });
+    const res = await fetch(url, { headers: { 'User-Agent': 'traveler-setup/1.0' } });
     if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
     mkdirSync(dirname(path), { recursive: true });
     await pipeline(Readable.fromWeb(res.body), createWriteStream(`${path}.part`));
