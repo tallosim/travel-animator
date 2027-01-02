@@ -223,7 +223,7 @@ export function App() {
           </>
         )}
         <footer>
-          <span>{CREDIT.replace(/\s+·\s+/g, ' · ')} · OurAirports</span>
+          <span>{CREDIT.replace(/\s+·\s+/g, ' · ')} · OurAirports{import.meta.env.PROD && <> · <a href={`${import.meta.env.BASE_URL}third-party-licenses.txt`} target="_blank" rel="noopener noreferrer">Licences</a></>}</span>
           <a className="icon" href={REPO} target="_blank" rel="noopener noreferrer" title="Source code on GitHub" aria-label="Source code on GitHub"><GitHubMark /></a>
         </footer>
       </aside>
