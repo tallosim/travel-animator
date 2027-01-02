@@ -15,16 +15,6 @@ export const NEW_TRIP = 'New trip';
 export const openingOf = ({ name, look }: Pick<Trip, 'name' | 'look'>): Look => ({ ...look, title: look.title.trim() || (name === NEW_TRIP ? '' : name.trim()), subtitle: look.subtitle.trim() });
 export const newTrip = (name = NEW_TRIP, stops: Stop[] = []): Trip => ({ id: uid(), name, updated: Date.now(), stops, look: { ...DEFAULT_LOOK } });
 
-function sampleTrip(): Trip {
-  const at = (mode: Mode, name: string, cc: string, lat: number, lon: number, more: Partial<Place> = {}): Stop => ({ id: uid(), mode, place: { name, cc, lat, lon, kind: 'city', ...more } });
-  return newTrip('Sample: Copenhagen to Santiago', [
-    at('car', 'Copenhagen', 'DK', 55.6759, 12.5655), at('train', 'Aarhus', 'DK', 56.1567, 10.2108), at('bus', 'Hamburg', 'DE', 53.5511, 9.9937),
-    at('train', 'Munich', 'DE', 48.1374, 11.5755), at('car', 'Schladming', 'AT', 47.3929, 13.6872), at('hike', 'Hallstatt', 'AT', 47.5622, 13.6493),
-    at('car', 'Budapest', 'HU', 47.4979, 19.0402), at('plane', 'Santiago', 'CL', -33.4569, -70.6483), at('bus', 'Mendoza', 'AR', -32.8908, -68.8272),
-    at('plane', 'Buenos Aires', 'AR', -34.6132, -58.3772), at('ferry', 'Montevideo', 'UY', -34.9033, -56.1882),
-  ]);
-}
-
 // ---- reading untrusted data: files people upload, and whatever an older version stored
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const str = (x: unknown, max = 120) => (typeof x === 'string' ? x.slice(0, max) : '');
@@ -96,7 +86,7 @@ export function merge(have: Bundle, add: Bundle): { bundle: Bundle; open: string
 const load = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
 
 export function useLibrary() {
-  const [trips, setTrips] = useState<Trip[]>(() => { const t = list(load(TRIPS), readTrip); return t.length ? t : [sampleTrip()]; });
+  const [trips, setTrips] = useState<Trip[]>(() => { const t = list(load(TRIPS), readTrip); return t.length ? t : [newTrip()]; });
   const [places, setPlaces] = useState<CustomPlace[]>(() => list(load(PLACES), readCustom));
   const [id, setId] = useState<string>(() => String(load(CURRENT) ?? ''));
   const [saveError, setSaveError] = useState<string | null>(null);
