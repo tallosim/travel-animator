@@ -1,0 +1,38 @@
+# A merge to main deploys the site, so new releases wait a week before they are suggested.
+# Security updates do not wait.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      # Follows the Node version in the workflows, raise them together by hand
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    # A package goes into the first group it matches. Other major updates get their own pull request.
+    groups:
+      # Still 0.x, so every minor release can break something
+      three:
+        patterns: ["three", "@types/three"]
+      react-major:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+        update-types: ["major"]
+      vite-major:
+        patterns: ["vite", "vitest", "@vitejs/*"]
+        update-types: ["major"]
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
