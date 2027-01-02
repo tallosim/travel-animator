@@ -164,3 +164,7 @@ If you share videos, keep the credit: OpenStreetMap, Copernicus/ESA and GeoNames
 - `src/ui`, `src/store.ts`: the editor and saving.
 - `scripts`: the data pipeline. `data.mjs` is the entry point and `config.mjs` reads the config; `upload-data.mjs` uploads the result for the website; the others are its steps.
 - `npm test` checks routes against known distances, place search, camera smoothness and trip files. Tests of real routes and villages need the data of `configs/europe-south-america.json` and are skipped without it.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The map data is not part of the repository and keeps the licences of its sources, listed under [Map data](#map-data).
