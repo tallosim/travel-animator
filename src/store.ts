@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Aspect, CustomPlace, Look, Mode, Place, Stop, Trip } from './types';
 
+// The app's first name stays in the storage keys and in trip files, so that saved trips and older files still open.
 const TRIPS = 'travel-animator.trips', PLACES = 'travel-animator.places', CURRENT = 'travel-animator.current';
 const MODES: Mode[] = ['plane', 'train', 'car', 'bus', 'ferry', 'hike'];
 const ASPECTS: Aspect[] = ['16:9', '1:1', '4:5', '9:16'];
@@ -61,7 +62,7 @@ export const toFile = (b: Bundle) => JSON.stringify({ app: 'travel-animator', ve
 export function fromFile(text: string): Bundle {
   let x: unknown;
   try { x = JSON.parse(text); } catch { throw new Error('This file is not a trip file: it is not valid JSON.'); }
-  if (!isObj(x) || x.app !== 'travel-animator') throw new Error('This file was not saved by Travel Animator.');
+  if (!isObj(x) || x.app !== 'travel-animator') throw new Error('This file was not saved by Traveler.');
   const b = { trips: list(x.trips, readTrip), places: list(x.places, readCustom) };
   if (!b.trips.length && !b.places.length) throw new Error('This file has no trips in it.');
   return b;

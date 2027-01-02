@@ -17,7 +17,7 @@ for (const cc of todo) {
   const t0 = Date.now(), name = new Intl.DisplayNames(['en'], { type: 'region' }).of(cc);
   const url = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ country: name, countrycodes: cc.toLowerCase(), featureType: 'country', format: 'json', limit: '1', polygon_geojson: '1', polygon_threshold: '0.0004' })}`;
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': 'travel-animator-setup/1.0' }, signal: AbortSignal.timeout(60_000) });
+    const res = await fetch(url, { headers: { 'User-Agent': 'traveler-setup/1.0' }, signal: AbortSignal.timeout(60_000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const g = (await res.json())[0]?.geojson;
     if (!/Polygon$/.test(g?.type ?? '')) throw new Error('no area found');

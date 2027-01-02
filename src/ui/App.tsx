@@ -133,7 +133,7 @@ export function App() {
   const save = (all: boolean) => {
     const used = new Set(stops.map((s) => `${s.place.name}|${s.place.lat}`));
     const data = toFile(all ? { trips, places } : { trips: [trip], places: places.filter((p) => used.has(`${p.name}|${p.lat}`)) });
-    download(new Blob([data], { type: 'application/json' }), all ? 'travel-animator-backup.json' : `${fileName(trip.name)}.trip.json`);
+    download(new Blob([data], { type: 'application/json' }), all ? 'traveler-backup.json' : `${fileName(trip.name)}.trip.json`);
   };
   const upload = async (f: File | undefined) => {
     if (!f) return;
@@ -145,8 +145,8 @@ export function App() {
     } catch (e) { say(e instanceof Error ? e.message : 'This file could not be read.', { bad: true }); }
   };
 
-  if (fatal) return <div className="splash" role="alert"><h1>Travel Animator</h1><p>{fatal}</p></div>;
-  if (!renderer) return <div className="splash" role="status"><h1>Travel Animator</h1><p>Loading the map…</p></div>;
+  if (fatal) return <div className="splash" role="alert"><h1>Traveler</h1><p>{fatal}</p></div>;
+  if (!renderer) return <div className="splash" role="status"><h1>Traveler</h1><p>Loading the map…</p></div>;
   const pinLat = parseFloat(draft?.lat ?? ''), pinLon = parseFloat(draft?.lon ?? '');
 
   return (

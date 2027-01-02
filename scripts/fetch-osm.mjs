@@ -94,7 +94,7 @@ await Promise.all(Array.from({ length: PARALLEL }, async () => {
     for (let attempt = 0; ; attempt++) {
       try {
         const res = await fetch(template.replace('{z}', job.Z).replace('{x}', x).replace('{y}', y), {
-          headers: { 'User-Agent': 'travel-animator-setup/1.0' }, signal: AbortSignal.timeout(30_000),
+          headers: { 'User-Agent': 'traveler-setup/1.0' }, signal: AbortSignal.timeout(30_000),
         });
         if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
         const buf = res.status === 404 ? new Uint8Array() : new Uint8Array(await res.arrayBuffer());
