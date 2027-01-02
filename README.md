@@ -22,6 +22,7 @@ The website has two parts that are updated separately: the frontend, built from 
 
 | When | What happens |
 |---|---|
+| You open or update a pull request | [`check.yml`](.github/workflows/check.yml) builds the frontend and runs the tests with the data uploaded last. It publishes nothing |
 | A push to `main` changes the frontend | [`deploy.yml`](.github/workflows/deploy.yml) builds the frontend and publishes it with the data uploaded last. It never builds data |
 | You run `npm run data:upload` | Uploads the data in your `public/` folder, then starts that deploy |
 | You run **Build map data** in the Actions tab | [`data.yml`](.github/workflows/data.yml) downloads and builds the data of the config file you enter, uploads it, then starts that deploy |
